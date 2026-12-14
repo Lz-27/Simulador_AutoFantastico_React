@@ -1,0 +1,450 @@
+/* Contenido del panel: señal, telemetría, avisos y explicación. */
+
+/* ------------------------------ Cadena de señal --------------------------- */
+
+.signal-flow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.signal-flow__node {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--panel-raised);
+}
+
+.signal-flow__name {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+}
+
+.signal-flow__meta {
+  color: var(--muted);
+  font-size: 9.5px;
+  letter-spacing: 0.03em;
+  line-height: 1.3;
+}
+
+.signal-flow__link {
+  position: relative;
+  flex: 1 1 20px;
+  min-width: 12px;
+  height: 1px;
+  background: var(--line-strong);
+}
+
+.signal-flow__pulse {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 4px;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+  animation: signal-travel var(--flow-duration, 2s) linear infinite;
+}
+
+.signal-flow__pulse--delayed {
+  animation-delay: calc(var(--flow-duration, 2s) * 0.5);
+}
+
+.signal-flow.is-paused .signal-flow__pulse {
+  animation-play-state: paused;
+  opacity: 0.45;
+}
+
+.signal-flow__node--leds {
+  gap: 5px;
+}
+
+.signal-flow__dots {
+  display: flex;
+  gap: 3px;
+}
+
+.signal-flow__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--line-strong);
+  transition:
+    background-color 0.1s var(--ease-out),
+    box-shadow 0.1s var(--ease-out);
+}
+
+.signal-flow__dot.is-on {
+  background: var(--led);
+  box-shadow: 0 0 8px var(--led);
+}
+
+@keyframes signal-travel {
+  0% {
+    left: 0;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    left: calc(100% - 4px);
+    opacity: 0;
+  }
+}
+
+/* -------------------------------- Telemetría ----------------------------- */
+
+.telemetry__primary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.telemetry__label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.telemetry__freq {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 5px;
+  font-family: var(--font-mono);
+}
+
+.telemetry__freq b {
+  color: var(--text);
+  font-size: 28px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+.telemetry__freq span {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.telemetry__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin-top: 9px;
+}
+
+.telemetry__stats dt {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.telemetry__stats dd {
+  margin-top: 1px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.telemetry__decimal {
+  color: var(--accent);
+}
+
+.counter {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.counter__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.counter__bits {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.bit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  width: 26px;
+  padding: 3px 0 2px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel-inset);
+  transition:
+    border-color 0.1s var(--ease-out),
+    background-color 0.1s var(--ease-out);
+}
+
+.bit i {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-style: normal;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+
+.bit b {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.bit.is-on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.bit.is-on b {
+  color: var(--accent);
+}
+
+.bit.is-on i {
+  color: var(--muted);
+}
+
+.counter__decimal {
+  margin-left: 3px;
+  padding-bottom: 4px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.led-row {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.led-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 0 3px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  line-height: 1.2;
+  transition:
+    border-color 0.1s var(--ease-out),
+    color 0.1s var(--ease-out),
+    background-color 0.1s var(--ease-out);
+}
+
+.led-cell__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--panel-inset);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  transition:
+    background-color 0.1s var(--ease-out),
+    box-shadow 0.12s var(--ease-out);
+}
+
+.led-cell.is-on {
+  border-color: color-mix(in srgb, var(--led) 55%, transparent);
+  background: color-mix(in srgb, var(--led) 10%, transparent);
+  color: var(--text);
+}
+
+.led-cell.is-on .led-cell__dot {
+  background: var(--led);
+  box-shadow: 0 0 10px var(--led);
+}
+
+/* --------------------------------- Avisos -------------------------------- */
+
+.notices {
+  display: grid;
+  gap: 8px;
+}
+
+.notice {
+  display: flex;
+  gap: 8px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-raised);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.notice strong {
+  display: block;
+  margin-bottom: 1px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.notice__icon {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.notice__detail {
+  display: block;
+}
+
+.notice--ok .notice__icon {
+  color: var(--green);
+}
+
+.notice--warn {
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+}
+
+.notice--warn .notice__icon {
+  color: var(--accent);
+}
+
+.notice--danger {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+}
+
+.notice--danger .notice__icon {
+  color: var(--red);
+}
+
+/* ------------------------------- Explicación ----------------------------- */
+
+.explainer summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  list-style: none;
+}
+
+.explainer summary::-webkit-details-marker {
+  display: none;
+}
+
+.explainer summary .section-title {
+  transition: color var(--duration) var(--ease-out);
+}
+
+.explainer summary:hover .section-title {
+  color: var(--text);
+}
+
+.explainer summary svg {
+  color: var(--muted);
+  transition: transform 0.2s var(--ease-out);
+}
+
+.explainer[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.explainer__body {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.explainer__formulas {
+  display: grid;
+  gap: 8px;
+}
+
+.explainer__formulas > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.explainer__formulas dt {
+  color: var(--faint);
+  font-size: 8.5px;
+  letter-spacing: 0.09em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.explainer__formulas dd code {
+  display: inline-block;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel-inset);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+/* -------------------------------- Controles ------------------------------ */
+
+.controls__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px 4px;
+}
+
+.controls__hint {
+  margin-top: 7px;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+@media (max-width: 980px) {
+  .telemetry__freq b {
+    font-size: 30px;
+  }
+
+  .signal-flow__node {
+    padding: 7px 8px;
+  }
+}
