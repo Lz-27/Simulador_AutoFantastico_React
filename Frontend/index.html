@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="Pulso: simulador 3D interactivo de un multivibrador astable NE555 con contador 74LS90 dividiendo entre seis y seis LED. Osciloscopio, telemetría y perillas en vivo."
+    />
+    <meta name="theme-color" content="#080b10" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Pulso · Simulador 3D NE555 + 74LS90</title>
+    <script>
+      try {
+        var stored = JSON.parse(localStorage.getItem('pulso:v1') || 'null')
+        var theme =
+          stored && (stored.theme === 'light' || stored.theme === 'dark')
+            ? stored.theme
+            : matchMedia('(prefers-color-scheme: light)').matches
+              ? 'light'
+              : 'dark'
+        document.documentElement.dataset.theme = theme
+        document.documentElement.style.colorScheme = theme
+        document.documentElement.style.backgroundColor = theme === 'dark' ? '#080b10' : '#e7e3da'
+      } catch (error) {
+        document.documentElement.dataset.theme = 'dark'
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

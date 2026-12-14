@@ -1,0 +1,9 @@
+# Normaliza los finales de línea a LF en el repositorio
+* text=auto eol=lf
+
+# Binarios que no deben tocarse
+*.png binary
+*.jpg binary
+*.woff binary
+*.woff2 binary
+*.svg text
