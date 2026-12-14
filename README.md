@@ -1,4 +1,4 @@
-# Pulso
+# Simulador AutoFantastico React
 
 Simulador 3D interactivo de un **NE555 astable** que alimenta un **SN74LS90 en configuración ÷6** y seis LED. Incluye osciloscopio en vivo, telemetría y perillas para experimentar con la constante RC.
 
