@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Simulador 3D · 555 + 74LS90 + 6 LEDs</title>
+<style>
+:root{--bg:#dfe3ea;--pn:rgba(255,255,255,.93);--tx:#1b2330;--mu:#5b6678;--ac:#0b6bcb;--bd:#c3cad6;--kb:#eef1f6;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15181d;--pn:rgba(30,35,43,.93);--tx:#e7ecf3;--mu:#97a3b6;--ac:#5aa9ff;--bd:#34404f;--kb:#2a313c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15181d;--pn:rgba(30,35,43,.93);--tx:#e7ecf3;--mu:#97a3b6;--ac:#5aa9ff;--bd:#34404f;--kb:#2a313c;color-scheme:dark}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;height:100%;position:relative;overflow:hidden;background:var(--bg);color:var(--tx);font:13px/1.35 system-ui,sans-serif}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#lbs{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lb{position:absolute;transform:translate(-50%,-100%);font:600 11px system-ui,sans-serif;padding:1px 5px;border-radius:4px;background:var(--pn);border:1px solid var(--bd);white-space:nowrap}
+#p{position:absolute;left:8px;top:8px;bottom:8px;width:330px;overflow:auto;background:var(--pn);border:1px solid var(--bd);border-radius:12px;padding:10px 12px}
+@media(max-width:720px){#p{top:auto;left:0;right:0;bottom:0;width:auto;max-height:46%;border-radius:12px 12px 0 0}}
+h1{font-size:14px;margin:0 0 6px}
+#scope{width:100%;height:auto;display:block;background:rgba(127,127,127,.08);border-radius:8px}
+#ro{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin:8px 0;font-variant-numeric:tabular-nums}
+#ro span{color:var(--mu)}#ro b{text-align:right}
+#ctl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.k{background:var(--kb);border-radius:10px;padding:6px 4px;text-align:center;user-select:none;touch-action:none;cursor:ns-resize}
+.d{width:38px;height:38px;margin:0 auto 4px;border-radius:50%;border:3px solid var(--bd);background:var(--pn);position:relative}
+.d i{position:absolute;left:50%;top:3px;width:3px;height:14px;margin-left:-1.5px;background:var(--ac);border-radius:2px;transform-origin:50% 100%}
+.k b{display:block;font-size:10.5px;line-height:1.15}.k output{display:block;color:var(--ac);font-weight:700}
+.bt{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+button{font:inherit;padding:5px 9px;border-radius:8px;border:1px solid var(--bd);background:var(--kb);color:var(--tx);cursor:pointer}
+.n{color:var(--mu);font-size:11.5px;margin:8px 0 0}.w{color:#e5484d;font-weight:600;grid-column:1/3}
+</style></head><body>
+<canvas id="cv"></canvas><div id="lbs"></div>
+<div id="p">
+<h1>Astable 555 → 74LS90 (÷6) → 6 LEDs</h1>
+<canvas id="scope" width="560" height="250"></canvas>
+<div id="ro"></div>
+<div id="ctl"></div>
+<div class="bt"><button data-v="3d">Vista 3D</button><button data-v="top">Vista superior</button><button id="pz">Pausa</button><button id="lbb">Etiquetas</button><button id="rs">Restablecer</button></div>
+<p class="n">Arrastra para rotar · rueda o pellizco para zoom · gira las perillas arrastrando (o con rueda / flechas).</p>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T=THREE,$=i=>document.getElementById(i);
+const dk=matchMedia('(prefers-color-scheme: dark)').matches&&document.documentElement.dataset.theme!=='light';
+const cv=$('cv'),R=new T.WebGLRenderer({canvas:cv,antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio||1,2));R.setClearColor(dk?0x15181d:0xdfe3ea);
+const sc=new T.Scene(),cam=new T.PerspectiveCamera(38,1,.5,700),G=new T.Group();sc.add(G);
+sc.add(new T.HemisphereLight(0xffffff,0x5a6270,.95));
+const dl=new T.DirectionalLight(0xffffff,.85);dl.position.set(-25,70,40);sc.add(dl);
+const M=(c,o={})=>new T.MeshStandardMaterial(Object.assign({color:c,roughness:.55,metalness:.05},o));
+const V3=(x,y,z)=>new T.Vector3(x,y,z);
+const CX={a:-5.5,b:-4.5,c:-3.5,d:-2.5,e:-1.5,f:1.5,g:2.5,h:3.5,i:4.5,j:5.5,lp:-9,ln:-8,rn:8,rp:9};
+const P3=(c,r,y=.5)=>V3(CX[c],y,r-30.5);
+const mt=M(0xc9ced6,{metalness:.8,roughness:.3});
+function seg(p,q,r,m){const d=q.clone().sub(p),L=d.length(),o=new T.Mesh(new T.CylinderGeometry(r,r,L,10),m);o.position.copy(p).addScaledVector(d,.5);o.quaternion.setFromUnitVectors(V3(0,1,0),d.normalize());G.add(o);return o}
+// glow
+const GL=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.3,'rgba(255,255,255,.35)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,64,64);return new T.CanvasTexture(c)})();
+// protoboard
+(()=>{const S=16,w=21*S,h=63*S,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d'),X=x=>(x+10.5)*S,Y=r=>(r+1)*S;
+g.fillStyle='#ecebe3';g.fillRect(0,0,w,h);g.fillStyle='#d4d2c6';g.fillRect(X(-.8),0,1.6*S,h);g.lineWidth=2;
+[[-9.8,'#d9342b'],[-7.2,'#2a62d9'],[7.2,'#2a62d9'],[9.8,'#d9342b']].forEach(([x,k])=>{g.strokeStyle=k;g.beginPath();g.moveTo(X(x),Y(1));g.lineTo(X(x),Y(60));g.stroke()});
+g.fillStyle='#2b2b2b';for(let r=1;r<=60;r++)for(const k in CX)g.fillRect(X(CX[k])-3.5,Y(r)-3.5,7,7);
+g.fillStyle='#667';g.font='bold 11px sans-serif';g.textAlign='center';
+for(let r=5;r<=60;r+=5){g.fillText(r,X(-6.9),Y(r)+4);g.fillText(r,X(6.9),Y(r)+4)}
+'abcdefghij'.split('').forEach(k=>{g.fillText(k,X(CX[k]),Y(0)+4);g.fillText(k,X(CX[k]),Y(61)+4)});
+[['lp','+'],['ln','−'],['rn','−'],['rp','+']].forEach(([k,s])=>{g.fillText(s,X(CX[k]),Y(0)+4);g.fillText(s,X(CX[k]),Y(61)+4)});
+const tx=new T.CanvasTexture(c);tx.anisotropy=8;
+const b=new T.Mesh(new T.BoxGeometry(21.4,1,63.4),M(0xdcdad0));G.add(b);
+const pl=new T.Mesh(new T.PlaneGeometry(21,63),new T.MeshStandardMaterial({map:tx,roughness:.8}));pl.rotation.x=-Math.PI/2;pl.position.y=.505;G.add(pl);
+const tb=new T.Mesh(new T.PlaneGeometry(500,500),M(dk?'#3b2616':'#b8793a',{roughness:.9}));tb.rotation.x=-Math.PI/2;tb.position.y=-.6;G.add(tb)})();
+// componentes
+function wire(a,b,col,h=2,r=.15){const p=P3(...a),q=P3(...b),m=p.clone().add(q).multiplyScalar(.5);m.y=.5+h;
+ const cu=new T.CatmullRomCurve3([p,p.clone().setY(.5+h*.5),m,q.clone().setY(.5+h*.5),q]);G.add(new T.Mesh(new T.TubeGeometry(cu,32,r,6),M(col)));
+ [p,q].forEach(e=>seg(e.clone().setY(.2),e.clone().setY(.9),.11,mt))}
+function leads(p,q,y){[p,q].forEach(e=>seg(e.clone().setY(.2),e.clone().setY(y),.07,mt));seg(p.clone().setY(y),q.clone().setY(y),.07,mt)}
+const BC=['#111','#7a3b12','#d62828','#f77f00','#ffd60a','#2a9d3f','#2b6cff','#8a2be2','#888','#fff'];
+function bnd(v){let e=Math.floor(Math.log10(v))-1,m=Math.round(v/10**e);if(m>=100){m=10;e++}return[BC[m/10|0],BC[m%10],BC[Math.max(0,Math.min(9,e))],'#caa22b']}
+function resistor(a,b,body){const p=P3(...a),q=P3(...b),y=1.1;leads(p,q,y);const u=q.clone().sub(p),L=u.length();u.normalize();
+ const bl=Math.min(2.6,L-.9),c=p.clone().add(q).multiplyScalar(.5).setY(y);
+ seg(c.clone().addScaledVector(u,-bl/2),c.clone().addScaledVector(u,bl/2),.4,M(body));
+ const ms=[-.3,-.12,.06,.32].map(t=>{const m=M('#000'),k=c.clone().addScaledVector(u,t*bl);seg(k.clone().addScaledVector(u,-.07),k.clone().addScaledVector(u,.07),.42,m);return m});
+ return v=>bnd(v).forEach((k,i)=>ms[i].color.set(k))}
+function diode(a,b){const p=P3(...a),q=P3(...b),y=1;leads(p,q,y);const u=q.clone().sub(p),L=u.length();u.normalize();
+ const c=p.clone().add(q).multiplyScalar(.5).setY(y),bl=Math.min(1.5,L-.6);
+ seg(c.clone().addScaledVector(u,-bl/2),c.clone().addScaledVector(u,bl/2),.3,M('#161616'));
+ seg(c.clone().addScaledVector(u,bl/2-.35),c.clone().addScaledVector(u,bl/2-.15),.32,M('#c8c8c8'))}
+const LE=[];
+function led(r,col,vf){const x=6.25,z=r-30.5,m=M(col,{transparent:true,opacity:.9,emissive:new T.Color(col),emissiveIntensity:0,roughness:.25});
+ seg(P3('i',r),V3(x-.25,1.7,z),.07,mt);seg(P3('rn',r),V3(x+.25,1.7,z),.07,mt);
+ const b=new T.Mesh(new T.CylinderGeometry(.6,.6,1.3,20),m);b.position.set(x,2.3,z);G.add(b);
+ const d=new T.Mesh(new T.SphereGeometry(.6,20,12,0,Math.PI*2,0,Math.PI/2),m);d.position.set(x,2.95,z);G.add(d);
+ const rm=new T.Mesh(new T.CylinderGeometry(.75,.75,.15,20),m);rm.position.set(x,1.7,z);G.add(rm);
+ const sp=new T.Sprite(new T.SpriteMaterial({map:GL,color:col,blending:T.AdditiveBlending,transparent:true,depthWrite:false,opacity:0}));sp.position.set(x,3,z);G.add(sp);
+ LE.push({m,sp,vf})}
+function ic(r0,n,txt){const k=n/2,L=k-.3,zc=r0-30.5+(k-1)/2;
+ const b=new T.Mesh(new T.BoxGeometry(2.5,.85,L),M('#1a1b1f',{roughness:.4}));b.position.set(0,1.2,zc);G.add(b);
+ for(let i=0;i<k;i++){const z=r0-30.5+i;[-1.5,1.5].forEach(x=>{seg(V3(x,.5,z),V3(x,.95,z),.09,mt);seg(V3(x,.95,z),V3(Math.sign(x)*1.25,1.05,z),.09,mt)})}
+ const cw=100,ch=Math.round(L*40),c=document.createElement('canvas');c.width=cw;c.height=ch;const g=c.getContext('2d');
+ g.fillStyle='#1a1b1f';g.fillRect(0,0,cw,ch);g.strokeStyle='#666';g.lineWidth=2;g.beginPath();g.arc(cw/2,0,10,0,Math.PI);g.stroke();
+ g.translate(cw/2,ch/2);g.rotate(Math.PI/2);g.fillStyle='#dfe3ea';g.font='bold 15px sans-serif';g.textAlign='center';txt.forEach((t,i)=>g.fillText(t,0,-4+i*17));
+ const p=new T.Mesh(new T.PlaneGeometry(2.5,L),new T.MeshBasicMaterial({map:new T.CanvasTexture(c)}));p.rotation.x=-Math.PI/2;p.position.set(0,1.63,zc);G.add(p)}
+const capM=(()=>{const a=P3('d',8),b=P3('d',9),c=a.clone().add(b).multiplyScalar(.5),gm=new T.CylinderGeometry(.9,.9,2.3,24);gm.translate(0,1.15,0);
+ const o=new T.Mesh(gm,M('#20357a',{roughness:.35}));o.position.set(c.x,.6,c.z);G.add(o);
+ const t=new T.Mesh(new T.CylinderGeometry(.86,.86,.06,24),M('#b8bec9',{metalness:.7}));t.position.y=2.31;o.add(t);
+ const s=new T.Mesh(new T.BoxGeometry(.25,2.1,.04),M('#e9eef7'));s.position.set(0,1.15,.9);o.add(s);
+ [a,b].forEach(e=>seg(e,V3(e.x,.7,e.z),.06,mt));return o})();
+// montaje
+ic(2,8,['NE555P']);ic(15,14,['SN74LS90N']);
+const rR1=resistor(['g',3],['j',3],'#d8b987'),rR2=resistor(['a',8],['a',11],'#4a86d8'),rRL=[];
+[31,36,41,46,51,56].forEach((r,i)=>{rRL.push(resistor(['d',r],['g',r],'#d8b987'));diode(['d',r-3],['d',r-1]);diode(['g',r+1],['g',r+3]);wire(['g',r],['i',r],'#8c9096',1.1,.12);led(r,i<3?0x2f6bff:0xff2a2a,i<3?3:1.9)});
+const BR='#6b3b24',GY='#8c9096',RD='#d9342b',OR='#f08a24',YL='#f2d21a',BL='#2a62d9',TL='#1aa6a0';
+[3,13,24,35,40,45,50,55].forEach(r=>wire(['a',r],['ln',r],BR,1));
+[['b',5,'ln',5,GY,1],['b',16,'b',57,RD,3.4],['c',21,'c',54,OR,3.8],['d',17,'e',38,GY,3],['d',19,'d',34,GY,2.4],['e',22,'e',44,BR,2.2],
+['f',8,'f',12,RD,1.6],['h',7,'h',3,OR,1.6],['e',6,'e',14,YL,2.4],['i',22,'i',52,OR,3.2],['h',24,'h',33,BL,2.2],['j',26,'j',45,GY,2.8],['f',23,'f',26,RD,1.2],
+['c',3,'c',4,BL,.8],['g',1,'g',2,TL,.5],['d',14,'d',15,TL,.5],['d',27,'d',28,TL,.5],['a',8,'d',8,RD,.9],
+['lp',59,'b',59,RD,1.2],['rn',59,'ln',59,'#222',2.6],['i',58,'rn',58,YL,1]].forEach(w=>wire([w[0],w[1]],[w[2],w[3]],w[4],w[5]));
+const PS=new T.Mesh(new T.BoxGeometry(8,3,5),M('#33383f'));PS.position.set(-16,1,42);G.add(PS);
+function cable(p,e,col){const m=p.clone().lerp(e,.5);m.y=3.5;G.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([p,p.clone().setY(3),m,e]),30,.25,6),M(col)))}
+cable(P3('lp',60),V3(-14.5,2.5,41),RD);cable(P3('ln',60),V3(-17.5,2.5,41),'#111');
+// parámetros y simulación
+const Q0={R1:1000,R2:47000,C:10e-6,RL:330,V:5,S:1},Q={...Q0};
+const S={out:1,ph:0,cnt:0,acc:[0,0,0,0,0,0],d:[1,0,0,0,0,0],paused:false};
+const th=()=>Math.LN2*(Q.R1+Q.R2)*Q.C,tl=()=>Math.LN2*Q.R2*Q.C,dur=()=>S.out?th():tl();
+const eng=(v,u)=>{const a=Math.abs(v);for(const[k,p]of[[1e9,'G'],[1e6,'M'],[1e3,'k'],[1,''],[1e-3,'m'],[1e-6,'µ'],[1e-9,'n']])if(a>=k*.9995)return(+(v/k).toPrecision(3))+' '+p+u;return v+' '+u};
+function adv(dt){S.acc.fill(0);let n=0;while(dt>0&&n++<4000){const rem=dur()-S.ph;if(dt<rem){S.ph+=dt;S.acc[S.cnt]+=dt;dt=0}else{S.acc[S.cnt]+=rem;dt-=rem;S.ph=0;S.out^=1;if(!S.out)S.cnt=(S.cnt+1)%6}}}
+function upd(){rR1(Q.R1);rR2(Q.R2);rRL.forEach(f=>f(Q.RL));const k=.55+.4*Math.log10(Q.C/1e-6);capM.scale.set(Math.sqrt(k),k,Math.sqrt(k))}
+// perillas
+const SP=[{k:'R1',n:'R1 fija (pin 7)',min:100,max:1e4,u:'Ω'},{k:'R2',n:'R2 potenciómetro',min:1e3,max:1e5,u:'Ω',lin:1},{k:'C',n:'C electrolítico',min:1e-6,max:470e-6,u:'F'},
+{k:'RL',n:'R de los 6 LED',min:100,max:2200,u:'Ω'},{k:'V',n:'Vcc fuente',min:4.5,max:5.5,u:'V',lin:1},{k:'S',n:'Velocidad sim.',min:.1,max:5,u:'×'}];
+const fT=(s,t)=>s.lin?s.min+(s.max-s.min)*t:s.min*Math.pow(s.max/s.min,t),tT=(s,v)=>s.lin?(v-s.min)/(s.max-s.min):Math.log(v/s.min)/Math.log(s.max/s.min);
+function apply(s){const f=S.ph/dur();Q[s.k]=s.v;S.ph=f*dur();s.e.querySelector('i').style.transform=`rotate(${-135+270*s.t}deg)`;s.e.querySelector('output').textContent=eng(s.v,s.u);upd()}
+SP.forEach(s=>{const e=document.createElement('div');e.className='k';e.tabIndex=0;e.setAttribute('role','slider');e.innerHTML=`<div class="d"><i></i></div><b>${s.n}</b><output></output>`;$('ctl').append(e);s.e=e;
+ const set=t=>{s.t=Math.max(0,Math.min(1,t));s.v=fT(s,s.t);apply(s)};s.set=set;let sx,sy,st;
+ e.onpointerdown=ev=>{e.setPointerCapture(ev.pointerId);sx=ev.clientX;sy=ev.clientY;st=s.t};
+ e.onpointermove=ev=>{if(e.hasPointerCapture(ev.pointerId))set(st+((ev.clientX-sx)-(ev.clientY-sy))/160)};
+ e.onwheel=ev=>{ev.preventDefault();set(s.t-Math.sign(ev.deltaY)*.03)};
+ e.onkeydown=ev=>{if(/Right|Up/.test(ev.key))set(s.t+.03);if(/Left|Down/.test(ev.key))set(s.t-.03)};
+ set(tT(s,Q0[s.k]))});
+// etiquetas 3D
+const LB=[];function lab(v,f){const d=document.createElement('div');d.className='lb';$('lbs').append(d);LB.push({v,f,d})}
+lab(V3(0,3,-27),()=>'NE555');lab(V3(0,3,-12.5),()=>'74LS90 (÷6)');lab(V3(4,2.6,-27.5),()=>'R1 '+eng(Q.R1,'Ω'));lab(V3(-6.5,2.4,-20),()=>'R2 '+eng(Q.R2,'Ω'));
+lab(V3(-2.5,5.4,-22),()=>'C '+eng(Q.C,'F'));LE.forEach((l,i)=>lab(V3(6.25,4.3,[31,36,41,46,51,56][i]-30.5),()=>'L'+(i+1)));lab(V3(-16,3.5,42),()=>'Fuente '+Q.V.toFixed(2)+' V');
+// osciloscopio
+const sg=$('scope').getContext('2d');
+function scope(){const w=560,h=250,A=th(),B=tl(),Tp=A+B,W=7*Tp,u=S.out?S.ph:A+S.ph,gf=x=>Math.floor((x-A)/Tp)+1,tau=(Q.R1+Q.R2)*Q.C,X0=46,wd=w-X0,y0=14,vh=84;
+ const mu=getComputedStyle(document.documentElement).getPropertyValue('--mu')||'#888';sg.clearRect(0,0,w,h);sg.font='11px system-ui,sans-serif';sg.lineWidth=1.6;
+ sg.strokeStyle='rgba(128,128,128,.4)';sg.setLineDash([4,4]);[1/3,2/3].forEach(f=>{const y=y0+vh*(1-f);sg.beginPath();sg.moveTo(X0,y);sg.lineTo(w,y);sg.stroke()});sg.setLineDash([]);
+ const vc=[],dg=[[],[],[],[]];
+ for(let i=0;i<=wd;i+=2){const xx=u-W*(1-i/wd),ph=xx-Math.floor(xx/Tp)*Tp;let o,v;
+  if(ph<A){o=1;v=Q.V-(2*Q.V/3)*Math.exp(-ph/tau)}else{o=0;v=(2*Q.V/3)*Math.exp(-(ph-A)/(Q.R2*Q.C))}
+  const c=(((S.cnt-(gf(u)-gf(xx)))%6)+6)%6;vc.push(y0+vh*(1-v/Q.V));dg[0].push(o);dg[1].push(c&1);dg[2].push(c>>1&1);dg[3].push(c>>2&1)}
+ sg.fillStyle=mu;sg.fillText('Vc',6,y0+12);sg.fillText('⅔Vcc',6,y0+vh/3+4);sg.fillText('⅓Vcc',6,y0+2*vh/3+4);
+ sg.strokeStyle='#ff6b6b';sg.beginPath();vc.forEach((y,i)=>i?sg.lineTo(X0+i*2,y):sg.moveTo(X0,y));sg.stroke();
+ [['OUT','#f5a524'],['QA','#2ec4b6'],['QB','#5aa9ff'],['QC','#c77dff']].forEach(([n,col],j)=>{const top=114+j*34;sg.fillStyle=col;sg.fillText(n,6,top+16);sg.strokeStyle=col;sg.beginPath();
+  dg[j].forEach((b,i)=>{const y=top+(1-b)*22,x=X0+i*2;i?sg.lineTo(x,y):sg.moveTo(x,y)});sg.stroke()});
+ sg.fillStyle=mu;sg.fillText('ventana: '+eng(W,'s'),w-110,h-2)}
+function roUpd(){const Tp=th()+tl(),c=S.cnt,iB=Math.max(0,Q.V-.7-3)/Q.RL,iR=Math.max(0,Q.V-.7-1.9)/Q.RL;let wn='';
+ if(Q.V>5.25)wn+='<div class="w">Vcc fuera del rango del 74LS90 (4,75–5,25 V)</div>';
+ if(Math.max(iB,iR)>.03)wn+='<div class="w">Corriente excesiva en los LED: sube la resistencia</div>';
+ if(1/Tp>40)wn+='<div class="w">Frecuencia alta: los LED parecen encendidos a la vez</div>';
+ $('ro').innerHTML=`<span>Frecuencia</span><b>${eng(1/Tp,'Hz')}</b><span>Periodo T</span><b>${eng(Tp,'s')}</b><span>t alto / t bajo</span><b>${eng(th(),'s')} / ${eng(tl(),'s')}</b><span>Ciclo útil</span><b>${(th()/Tp*100).toFixed(1)} %</b><span>Contador QC QB QA</span><b>${c>>2&1}${c>>1&1}${c&1} (${c})</b><span>I LED azul / rojo</span><b>${eng(iB,'A')} / ${eng(iR,'A')}</b>`+wn}
+// cámara
+const O={th:.5,ph:.95,r:95},fit=()=>innerWidth>720?95:170;O.r=fit();
+const ptr=new Map(),cl=r=>Math.max(35,Math.min(300,r));
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY])};
+cv.onpointermove=e=>{const o=ptr.get(e.pointerId);if(!o)return;const n=[e.clientX,e.clientY];
+ if(ptr.size==1){O.th-=(n[0]-o[0])*.008;O.ph=Math.max(.02,Math.min(1.5,O.ph-(n[1]-o[1])*.008))}
+ else{const q=[...ptr].find(([k])=>k!=e.pointerId)[1];O.r=cl(O.r*Math.hypot(o[0]-q[0],o[1]-q[1])/Math.hypot(n[0]-q[0],n[1]-q[1]))}
+ ptr.set(e.pointerId,n)};
+cv.onpointerup=cv.onpointercancel=e=>ptr.delete(e.pointerId);
+cv.onwheel=e=>{e.preventDefault();O.r=cl(O.r*(1+Math.sign(e.deltaY)*.08))};
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{if(b.dataset.v=='top'){O.th=0;O.ph=.02}else{O.th=.5;O.ph=.95}O.r=fit()});
+$('pz').onclick=e=>{S.paused=!S.paused;e.target.textContent=S.paused?'Reanudar':'Pausa'};
+$('lbb').onclick=()=>{$('lbs').hidden=!$('lbs').hidden};
+$('rs').onclick=()=>{S.cnt=0;S.ph=0;S.out=1;SP.forEach(s=>s.set(tT(s,Q0[s.k])))};
+function rz(){const w=cv.clientWidth,h=cv.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();
+ if(innerWidth>720)cam.setViewOffset(w,h,-165,0,w,h);else cam.setViewOffset(w,h,0,h*.2,w,h)}
+addEventListener('resize',rz);rz();
+let last=performance.now(),fc=0;
+function frame(now){requestAnimationFrame(frame);const dt=Math.min((now-last)/1000,.1);last=now;
+ if(!S.paused)adv(dt*Q.S);const tot=S.acc.reduce((a,b)=>a+b,0);
+ LE.forEach((l,i)=>{if(tot>0)S.d[i]+=(S.acc[i]/tot-S.d[i])*.45;const I=Math.max(0,Q.V-.7-l.vf)/Q.RL,b=S.d[i]*Math.min(1,I/.008);
+  l.m.emissiveIntensity=b*2.2;l.sp.material.opacity=Math.min(1,b*1.1);const s=.5+b*5;l.sp.scale.set(s,s,1)});
+ const s=Math.sin(O.ph);cam.position.set(O.r*s*Math.sin(O.th),O.r*Math.cos(O.ph),O.r*s*Math.cos(O.th));cam.lookAt(0,0,0);
+ const w=cv.clientWidth,h=cv.clientHeight;
+ LB.forEach(l=>{const v=l.v.clone().project(cam);l.d.style.display=v.z<1?'':'none';l.d.style.left=(v.x*.5+.5)*w+'px';l.d.style.top=(-v.y*.5+.5)*h+'px';l.d.textContent=l.f()});
+ if(fc++%6==0)roUpd();scope();R.render(sc,cam)}
+requestAnimationFrame(frame);
+</script></body></html>
