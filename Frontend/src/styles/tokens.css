@@ -1,0 +1,87 @@
+/* Design tokens — banco de laboratorio, tema oscuro por defecto. */
+:root {
+  --font-ui: 'Space Grotesk Variable', 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  --bg: #080b10;
+  --stage: #0a0e14;
+  --panel: #0f141c;
+  --panel-raised: #141b25;
+  --panel-inset: #0a0f16;
+  --scope-bg: #070b10;
+
+  --text: #eef2f8;
+  --muted: #98a4b7;
+  --faint: #758196;
+
+  --line: rgba(226, 236, 248, 0.085);
+  --line-strong: rgba(226, 236, 248, 0.16);
+
+  --accent: #ffb45f;
+  --accent-contrast: #1a1106;
+  --accent-soft: rgba(255, 180, 95, 0.13);
+  --accent-line: rgba(255, 180, 95, 0.38);
+
+  --cyan: #5fe0e6;
+  --blue: #6aa8ff;
+  --violet: #c08cff;
+  --green: #63e6a4;
+  --red: #ff7272;
+  --yellow: #ffd86a;
+
+  --warn-soft: rgba(255, 180, 95, 0.09);
+  --warn-line: rgba(255, 180, 95, 0.28);
+  --danger-soft: rgba(255, 114, 114, 0.075);
+  --danger-line: rgba(255, 114, 114, 0.3);
+
+  --knob-face: #151d28;
+  --knob-rim: rgba(226, 236, 248, 0.1);
+
+  --shadow-panel: 0 22px 48px -28px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-soft: 0 10px 30px -18px rgba(0, 0, 0, 0.7);
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration: 0.16s;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #e7e3da;
+  --stage: #e9e6df;
+  --panel: #f5f2eb;
+  --panel-raised: #ede9e0;
+  --panel-inset: #e6e1d6;
+  --scope-bg: #fbfaf6;
+
+  --text: #1b2027;
+  --muted: #5d6573;
+  --faint: #6f7784;
+
+  --line: rgba(30, 34, 40, 0.1);
+  --line-strong: rgba(30, 34, 40, 0.19);
+
+  --accent: #8f5300;
+  --accent-contrast: #fff8ed;
+  --accent-soft: rgba(143, 83, 0, 0.09);
+  --accent-line: rgba(143, 83, 0, 0.32);
+
+  --cyan: #0a7f88;
+  --blue: #1e5fc4;
+  --violet: #7a3fb8;
+  --green: #0c7a4a;
+  --red: #b32d2d;
+  --yellow: #8a6400;
+
+  --warn-soft: rgba(143, 83, 0, 0.07);
+  --warn-line: rgba(143, 83, 0, 0.26);
+  --danger-soft: rgba(179, 45, 45, 0.07);
+  --danger-line: rgba(179, 45, 45, 0.26);
+
+  --knob-face: #fbf8f1;
+  --knob-rim: rgba(30, 34, 40, 0.12);
+
+  --shadow-panel: 0 24px 50px -32px rgba(74, 58, 30, 0.42), 0 1px 2px rgba(74, 58, 30, 0.12);
+  --shadow-soft: 0 12px 28px -18px rgba(74, 58, 30, 0.35);
+}
