@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { VIEWS } from '../../constants/simulator.js'
+import { LIMITS, VIEWS } from '../../constants/simulator.js'
 import { clamp, damping } from '../format.js'
 import { buildScene } from './nodes.js'
 
@@ -40,7 +40,10 @@ const THEMES = {
 }
 
 const FOV = 36
-const TARGET = { x: -6.5, y: 0.4, z: 8.5 }
+const TARGET = { x: -6.8, y: 0.4, z: 8.5 }
+
+/** La vista superior y la frontal necesitan más distancia para abarcar la placa. */
+const VIEW_FIT = { iso: 1, top: 1.17, front: 1.22 }
 
 /**
  * La cámara retrocede en pantallas estrechas y se acerca en monitores anchos.
@@ -48,7 +51,7 @@ const TARGET = { x: -6.5, y: 0.4, z: 8.5 }
  */
 function fitFor(width, height) {
   const aspect = width / Math.max(1, height)
-  const base = width < 560 ? 160 : width < 900 ? 142 : 130
+  const base = width < 560 ? 140 : width < 900 ? 120 : 112
   return base * Math.max(1, 0.92 / aspect)
 }
 
@@ -65,6 +68,14 @@ export class SceneEngine {
     this.disposed = false
     this.width = 1
     this.height = 1
+    this.ledColors = options.ledColors ?? null
+    this.inspectHandler = options.onInspect ?? null
+    this.raycaster = new THREE.Raycaster()
+    this.pointer = new THREE.Vector2()
+    this.hoverDirty = false
+    this.hoverClient = null
+    this.hoverKey = ''
+    this.cursor = ''
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -92,6 +103,7 @@ export class SceneEngine {
       group: this.group,
       renderer: this.renderer,
       theme: this.theme,
+      ledColors: this.ledColors,
     })
 
     this.orbit = {
@@ -107,6 +119,7 @@ export class SceneEngine {
     }
     this.fit = 120
     this.currentView = options.view ?? 'iso'
+    this.viewFactor = VIEW_FIT[this.currentView] ?? 1
     this.pointers = new Map()
     this.pinchDistance = 0
     this.initialized = false
@@ -198,18 +211,46 @@ export class SceneEngine {
     this.circuit.updateResistance('R2', params.R2)
     this.circuit.updateResistance('RL', params.RL)
     this.circuit.updateCapacitance(params.C)
-    this.circuit.setSupplyVoltage(params.V)
     this.updateLabelText()
   }
 
   updateLabelText() {
     if (!this.params) return
     this.labelEntries.forEach((entry) => {
-      entry.element.textContent = entry.resolve(this.params)
+      entry.element.textContent = entry.resolve(this.params, this.ledColors)
       entry.width = entry.element.offsetWidth
       entry.height = entry.element.offsetHeight
     })
     this.labelClock = 0.12
+  }
+
+  setLedColors(colors) {
+    if (!colors) return
+    this.ledColors = colors
+    this.circuit.setLedColors?.(colors)
+    this.updateLabelText()
+  }
+
+  /**
+   * Lanza un rayo desde un punto de pantalla y devuelve la primera pieza
+   * inspeccionable que encuentra (subiendo por los grupos hasta `userData.inspect`).
+   */
+  pickInspect(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect()
+    if (rect.width === 0 || rect.height === 0) return null
+    this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1
+    this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1
+    this.raycaster.setFromCamera(this.pointer, this.camera)
+    const hits = this.raycaster.intersectObject(this.group, true)
+    for (const hit of hits) {
+      let node = hit.object
+      while (node && node !== this.group) {
+        const info = node.userData?.inspect
+        if (info) return { ...info }
+        node = node.parent
+      }
+    }
+    return null
   }
 
   applyTheme(theme) {
@@ -247,23 +288,28 @@ export class SceneEngine {
     this.orbit.autoOrbit = Boolean(enabled)
   }
 
+  radiusForView() {
+    return this.fit * this.orbit.zoom * this.viewFactor
+  }
+
   setView(name, animate = true) {
     const view = VIEWS[name] ?? VIEWS.iso
     this.currentView = VIEWS[name] ? name : 'iso'
+    this.viewFactor = VIEW_FIT[this.currentView] ?? 1
     this.orbit.zoom = 1
     this.orbit.targetTheta = view.theta
     this.orbit.targetPhi = view.phi
-    this.orbit.targetRadius = this.fit
+    this.orbit.targetRadius = this.radiusForView()
     if (!animate || this.reducedMotion) {
       this.orbit.theta = view.theta
       this.orbit.phi = view.phi
-      this.orbit.radius = this.fit
+      this.orbit.radius = this.orbit.targetRadius
     }
   }
 
   zoom(factor) {
     this.orbit.zoom = clamp(this.orbit.zoom * factor, 0.55, 2.1)
-    this.orbit.targetRadius = this.fit * this.orbit.zoom
+    this.orbit.targetRadius = this.radiusForView()
   }
 
   resize() {
@@ -279,10 +325,9 @@ export class SceneEngine {
     this.camera.updateProjectionMatrix()
 
     this.fit = fitFor(width, height)
-    this.orbit.targetRadius = this.fit * this.orbit.zoom
+    this.orbit.targetRadius = this.radiusForView()
     if (!this.initialized) {
-      this.orbit.radius = this.fit
-      this.orbit.targetRadius = this.fit
+      this.orbit.radius = this.orbit.targetRadius
       this.initialized = true
     }
   }
@@ -299,6 +344,11 @@ export class SceneEngine {
     }
 
     this.onPointerMove = (event) => {
+      if (event.pointerType === 'mouse') {
+        this.hoverClient = { x: event.clientX, y: event.clientY }
+        if (!this.orbit.dragging) this.hoverDirty = true
+      }
+
       const previous = this.pointers.get(event.pointerId)
       if (!previous) return
       const next = { x: event.clientX, y: event.clientY }
@@ -325,6 +375,15 @@ export class SceneEngine {
       this.pointers.delete(event.pointerId)
       this.pinchDistance = this.getPinchDistance()
       this.orbit.dragging = this.pointers.size > 0
+      if (event.pointerType === 'mouse') {
+        this.hoverClient = { x: event.clientX, y: event.clientY }
+        this.hoverDirty = true
+      }
+    }
+
+    this.onPointerLeave = () => {
+      this.hoverClient = null
+      this.hoverDirty = true
     }
 
     this.onWheel = (event) => {
@@ -364,6 +423,11 @@ export class SceneEngine {
 
     this.onDoubleClick = (event) => {
       if (event.target !== canvas) return
+      const target = this.pickInspect(event.clientX, event.clientY)
+      if (target) {
+        this.inspectHandler?.(target)
+        return
+      }
       this.setView(this.currentView || 'iso')
     }
 
@@ -371,9 +435,25 @@ export class SceneEngine {
     canvas.addEventListener('pointermove', this.onPointerMove)
     canvas.addEventListener('pointerup', this.onPointerUp)
     canvas.addEventListener('pointercancel', this.onPointerUp)
+    canvas.addEventListener('pointerleave', this.onPointerLeave)
     canvas.addEventListener('wheel', this.onWheel, { passive: false })
     canvas.addEventListener('keydown', this.onKeyDown)
     canvas.addEventListener('dblclick', this.onDoubleClick)
+  }
+
+  /** Resuelve el hover una vez por frame: barato y sin re-renders de React. */
+  updateHover() {
+    if (this.hoverDirty) {
+      this.hoverDirty = false
+      const target = this.hoverClient ? this.pickInspect(this.hoverClient.x, this.hoverClient.y) : null
+      this.hoverKey = target ? `${target.id}:${target.ledIndex ?? ''}` : ''
+    }
+
+    const cursor = this.orbit.dragging ? 'grabbing' : this.hoverKey ? 'help' : 'grab'
+    if (cursor !== this.cursor) {
+      this.cursor = cursor
+      this.canvas.style.cursor = cursor
+    }
   }
 
   getPinchDistance() {
@@ -475,11 +555,29 @@ export class SceneEngine {
   render(dt, simulation) {
     if (this.disposed) return
     this.updateCamera(dt)
+    this.updateHover()
 
     if (simulation) {
+      const failures = simulation.failures
       for (let index = 0; index < 6; index += 1) {
-        this.circuit.setLedBrightness(index, simulation.ledBrightness(index))
+        this.circuit.setLedBrightness(index, simulation.ledBrightness(index), failures.leds[index])
       }
+
+      this.circuit.setSupplyState?.(simulation.supplyState(), dt)
+
+      // Chispas solo si hay un puente real alimentado; el fallo latcheado corta la salida.
+      const stress = simulation.stress
+      let spark = 0
+      if (simulation.powered && simulation.shortTest) {
+        spark = Math.min(1, 0.45 + stress.short / LIMITS.shortCircuitTime)
+      } else if (
+        simulation.powered &&
+        simulation.electrical.mode !== 'FAULT' &&
+        simulation.electrical.demanded > LIMITS.shortCircuitCurrent
+      ) {
+        spark = 0.4
+      }
+      this.circuit.setSparks?.(spark, dt)
     }
 
     this.updateLabels(dt)
@@ -500,9 +598,11 @@ export class SceneEngine {
     canvas.removeEventListener('pointermove', this.onPointerMove)
     canvas.removeEventListener('pointerup', this.onPointerUp)
     canvas.removeEventListener('pointercancel', this.onPointerUp)
+    canvas.removeEventListener('pointerleave', this.onPointerLeave)
     canvas.removeEventListener('wheel', this.onWheel)
     canvas.removeEventListener('keydown', this.onKeyDown)
     canvas.removeEventListener('dblclick', this.onDoubleClick)
+    canvas.style.cursor = ''
 
     this.labelEntries.forEach((entry) => entry.element.remove())
     this.labelEntries = []

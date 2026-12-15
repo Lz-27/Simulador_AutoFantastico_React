@@ -85,6 +85,19 @@ const ICONS = {
     </>
   ),
   arrow: <path d="M4.5 12h15M13.5 6l6 6-6 6" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+  power: (
+    <>
+      <path d="M12 3.2v8.6" />
+      <path d="M7.2 6.5a7.4 7.4 0 1 0 9.6 0" />
+    </>
+  ),
+  inspect: (
+    <>
+      <circle cx="10.8" cy="10.8" r="6.2" />
+      <path d="m15.4 15.4 4.3 4.3M10.8 8.1v.1M10.8 10.8v3.2" />
+    </>
+  ),
 }
 
 export function Icon({ name, size = 18, strokeWidth = 1.6, className }) {
