@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { LED_SPECS } from '../../constants/simulator.js'
+import { CHIP, LIMITS, ledSpec } from '../../constants/simulator.js'
 import { formatEngineering, formatFixed } from '../format.js'
 import {
   createBreadboardTexture,
@@ -32,6 +32,12 @@ const LED_COLUMN = 6.25
 const LED_ROWS = [31, 36, 41, 46, 51, 56]
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z)
 const P3 = (column, row, y = 0.5) => V3(CX[column], y, row - 30.5)
+
+/** Panel de la fuente: mismas medidas en píxeles de textura y en unidades 3D. */
+const PANEL_W = 9.4
+const PANEL_H = 3.6
+const panelX = (px) => (px / 1024) * PANEL_W - PANEL_W / 2
+const panelY = (py) => PANEL_H / 2 - (py / 392) * PANEL_H
 
 const BAND_COLORS = [
   '#111111',
@@ -99,15 +105,16 @@ function createContactShadowTexture() {
 }
 
 /**
- * Construye el banco completo: superficie de madera, alfombrilla, protoboard y
- * circuito. Devuelve únicamente los handles que el motor necesita actualizar.
+ * Construye el banco completo: superficie de madera, alfombrilla, protoboard,
+ * circuito y fuente de laboratorio. Devuelve los handles que el motor actualiza
+ * sin tocar la escena de React.
  */
-export function buildScene({ group, renderer, theme }) {
+export function buildScene({ group, renderer, theme, ledColors }) {
   const glowTexture = createGlowTexture()
   const metalMaterial = new THREE.MeshStandardMaterial({
     color: 0xc9ced6,
-    metalness: 0.85,
-    roughness: 0.26,
+    metalness: 0.88,
+    roughness: 0.24,
   })
   const standard = (color, options = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05, ...options })
@@ -118,7 +125,10 @@ export function buildScene({ group, renderer, theme }) {
   /* ------------------------------- Banco -------------------------------- */
 
   const woodTexture = createWoodTexture(theme)
-  const bench = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), standard(0xffffff, { map: woodTexture, roughness: 0.9 }))
+  const bench = new THREE.Mesh(
+    new THREE.PlaneGeometry(420, 420),
+    standard(0xffffff, { map: woodTexture, roughness: 0.9 }),
+  )
   bench.rotation.x = -Math.PI / 2
   bench.position.y = -0.62
   bench.receiveShadow = true
@@ -130,10 +140,11 @@ export function buildScene({ group, renderer, theme }) {
   mat.receiveShadow = true
   group.add(mat)
 
+  const contactShadowTexture = createContactShadowTexture()
   const contactShadow = new THREE.Mesh(
     new THREE.PlaneGeometry(30, 78),
     new THREE.MeshBasicMaterial({
-      map: createContactShadowTexture(),
+      map: contactShadowTexture,
       transparent: true,
       opacity: theme === 'light' ? 0.5 : 0.8,
       depthWrite: false,
@@ -152,6 +163,7 @@ export function buildScene({ group, renderer, theme }) {
   )
   boardBody.receiveShadow = true
   boardBody.castShadow = true
+  boardBody.userData.inspect = { id: 'breadboard' }
   group.add(boardBody)
 
   const boardTop = new THREE.Mesh(
@@ -161,24 +173,33 @@ export function buildScene({ group, renderer, theme }) {
   boardTop.rotation.x = -Math.PI / 2
   boardTop.position.y = 0.505
   boardTop.receiveShadow = true
+  boardTop.userData.inspect = { id: 'breadboard' }
   group.add(boardTop)
 
   /* ------------------------------ Helpers ------------------------------- */
 
-  const add = (mesh, { cast = true } = {}) => {
+  const add = (mesh, { cast = true, parent = circuit } = {}) => {
     mesh.castShadow = cast
     mesh.receiveShadow = true
-    circuit.add(mesh)
+    parent.add(mesh)
     return mesh
   }
 
-  const segment = (from, to, radius, material) => {
+  /** Grupo inspeccionable: el raycaster sube por los padres hasta este sello. */
+  const piece = (id, extra = {}) => {
+    const holder = new THREE.Group()
+    holder.userData.inspect = { id, ...extra }
+    circuit.add(holder)
+    return holder
+  }
+
+  const segment = (from, to, radius, material, parent = circuit) => {
     const direction = to.clone().sub(from)
     const length = direction.length()
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 10), material)
     mesh.position.copy(from).addScaledVector(direction, 0.5)
     mesh.quaternion.setFromUnitVectors(V3(0, 1, 0), direction.normalize())
-    return add(mesh)
+    return add(mesh, { parent })
   }
 
   const wire = (from, to, color, height = 2, radius = 0.15) => {
@@ -202,59 +223,80 @@ export function buildScene({ group, renderer, theme }) {
     })
   }
 
-  const leads = (from, to, height) => {
+  const leads = (from, to, height, parent = circuit) => {
     ;[from, to].forEach((point) => {
-      segment(point.clone().setY(0.2), point.clone().setY(height), 0.07, metalMaterial)
+      segment(point.clone().setY(0.2), point.clone().setY(height), 0.07, metalMaterial, parent)
     })
-    segment(from.clone().setY(height), to.clone().setY(height), 0.07, metalMaterial)
+    segment(from.clone().setY(height), to.clone().setY(height), 0.07, metalMaterial, parent)
   }
 
   /* ------------------------------ Circuito ------------------------------ */
 
-  // NE555 y SN74LS90.
-  const chipTexture555 = createIcTexture('NE555P', 'TIMER ASTABLE', 3.7)
-  const chipTexture7490 = createIcTexture('SN74LS90N', 'DECADE COUNTER', 6.7)
+  const chipBodyMaterial = standard('#191b20', { roughness: 0.4, metalness: 0.1 })
 
-  const addChip = (startRow, pins, texture) => {
+  const addChip = (startRow, pins, texture, inspectId) => {
+    const chip = piece(inspectId)
     const half = pins / 2
     const length = half - 0.3
     const centerZ = startRow - 30.5 + (half - 1) / 2
 
     const body = new THREE.Mesh(
       new RoundedBoxGeometry(2.5, 0.85, length, 3, 0.08),
-      standard('#191b20', { roughness: 0.38, metalness: 0.08 }),
+      chipBodyMaterial,
     )
     body.position.set(0, 1.2, centerZ)
-    add(body)
+    add(body, { parent: chip })
 
+    const pinMaterial = new THREE.MeshStandardMaterial({
+      color: 0xd8dde4,
+      metalness: 0.95,
+      roughness: 0.18,
+    })
     for (let i = 0; i < half; i += 1) {
       const z = startRow - 30.5 + i
       ;[-1.5, 1.5].forEach((x) => {
-        segment(V3(x, 0.5, z), V3(x, 0.95, z), 0.09, metalMaterial)
-        segment(V3(x, 0.95, z), V3(Math.sign(x) * 1.25, 1.05, z), 0.09, metalMaterial)
+        segment(V3(x, 0.5, z), V3(x, 0.98, z), 0.085, pinMaterial, chip)
+        segment(V3(x, 0.98, z), V3(Math.sign(x) * 1.22, 1.12, z), 0.085, pinMaterial, chip)
       })
     }
 
+    // Muesca de orientación en el extremo de la patilla 1.
+    const notch = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.24, 0.05, 18, 1, false, 0, Math.PI),
+      standard('#0a0c0f', { roughness: 0.7 }),
+    )
+    notch.position.set(0, 1.628, centerZ - length / 2 + 0.12)
+    notch.rotation.y = Math.PI / 2
+    add(notch, { cast: false, parent: chip })
+
     const plate = new THREE.Mesh(
       new THREE.PlaneGeometry(2.5, length - 0.04),
-      new THREE.MeshStandardMaterial({ map: texture, roughness: 0.5, metalness: 0.05 }),
+      new THREE.MeshStandardMaterial({ map: texture, roughness: 0.46, metalness: 0.08 }),
     )
     plate.rotation.x = -Math.PI / 2
-    plate.position.set(0, 1.631, centerZ)
-    add(plate, { cast: false })
+    plate.position.set(0, 1.632, centerZ)
+    add(plate, { cast: false, parent: chip })
+
+    return chip
   }
 
-  addChip(2, 8, chipTexture555)
-  addChip(15, 14, chipTexture7490)
+  addChip(2, 8, createIcTexture('NE555P', 'TIMER ASTABLE', 3.7), 'timer')
+  addChip(
+    CHIP.startRow,
+    CHIP.pins,
+    createIcTexture(CHIP.model, CHIP.subtitle, CHIP.pins / 2 - 0.3),
+    'counter',
+  )
 
   // Resistencias.
   const resistorHandles = new Map()
 
   const addResistor = (key, from, to, bodyColor) => {
+    const holder = piece('resistor')
     const start = P3(...from)
     const end = P3(...to)
     const y = 1.1
-    leads(start, end, y)
+    leads(start, end, y, holder)
 
     const direction = end.clone().sub(start)
     const totalLength = direction.length()
@@ -268,14 +310,14 @@ export function buildScene({ group, renderer, theme }) {
     )
     body.position.copy(center)
     body.quaternion.setFromUnitVectors(V3(0, 1, 0), direction)
-    add(body)
+    add(body, { parent: holder })
 
     const bandMaterials = [-0.3, -0.12, 0.06, 0.32].map((offset) => {
       const material = standard('#111111', { roughness: 0.4 })
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.428, 0.428, 0.12, 24), material)
       band.position.copy(center.clone().addScaledVector(direction, offset * bodyLength))
       band.quaternion.setFromUnitVectors(V3(0, 1, 0), direction)
-      add(band)
+      add(band, { parent: holder })
       return material
     })
 
@@ -292,10 +334,11 @@ export function buildScene({ group, renderer, theme }) {
 
   // Diodos de protección y resistencia de los LED.
   const addDiode = (from, to) => {
+    const holder = piece('diode')
     const start = P3(...from)
     const end = P3(...to)
     const y = 1
-    leads(start, end, y)
+    leads(start, end, y, holder)
     const direction = end.clone().sub(start)
     const length = direction.length()
     direction.normalize()
@@ -304,19 +347,19 @@ export function buildScene({ group, renderer, theme }) {
 
     const body = new THREE.Mesh(
       new THREE.CylinderGeometry(0.3, 0.3, bodyLength, 20),
-      standard('#161616', { roughness: 0.35 }),
+      standard('#b5482e', { roughness: 0.28, metalness: 0.05, transparent: true, opacity: 0.92 }),
     )
     body.position.copy(center)
     body.quaternion.setFromUnitVectors(V3(0, 1, 0), direction)
-    add(body)
+    add(body, { parent: holder })
 
     const band = new THREE.Mesh(
       new THREE.CylinderGeometry(0.32, 0.32, 0.16, 20),
-      standard('#c8c8c8', { metalness: 0.6, roughness: 0.3 }),
+      standard('#2a2a2a', { metalness: 0.3, roughness: 0.4 }),
     )
     band.position.copy(center.clone().addScaledVector(direction, bodyLength / 2 - 0.28))
     band.quaternion.setFromUnitVectors(V3(0, 1, 0), direction)
-    add(band)
+    add(band, { parent: holder })
   }
 
   const ledResistors = []
@@ -328,43 +371,45 @@ export function buildScene({ group, renderer, theme }) {
     wire(['g', row], ['i', row], '#8c9096', 1.1, 0.12)
   })
 
-  // LED.
+  // LED: cuerpo translúcido teñido por el color elegido y un halo aditivo.
+  const initialColors = ledColors?.length ? ledColors : undefined
   const leds = LED_ROWS.map((row, index) => {
-    const spec = LED_SPECS[index]
+    const holder = piece('led', { ledIndex: index })
+    const spec = ledSpec(index, initialColors)
     const z = row - 30.5
     const color = new THREE.Color(spec.color)
     const material = new THREE.MeshStandardMaterial({
-      color,
+      color: color.clone().multiplyScalar(0.72),
       emissive: color,
       emissiveIntensity: 0,
-      roughness: 0.2,
+      roughness: 0.18,
       metalness: 0.02,
       transparent: true,
-      opacity: 0.96,
+      opacity: 0.94,
     })
 
-    segment(P3('i', row), V3(LED_COLUMN - 0.25, 1.7, z), 0.07, metalMaterial)
-    segment(P3('rn', row), V3(LED_COLUMN + 0.25, 1.7, z), 0.07, metalMaterial)
+    segment(P3('i', row), V3(LED_COLUMN - 0.25, 1.7, z), 0.07, metalMaterial, holder)
+    segment(P3('rn', row), V3(LED_COLUMN + 0.25, 1.7, z), 0.07, metalMaterial, holder)
 
-    const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.16, 24), material)
+    const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.16, 28), material)
     flange.position.set(LED_COLUMN, 1.7, z)
-    add(flange)
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 1.28, 24), material)
+    add(flange, { parent: holder })
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 1.28, 28), material)
     body.position.set(LED_COLUMN, 2.3, z)
-    add(body)
+    add(body, { parent: holder })
     const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(0.58, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.SphereGeometry(0.58, 28, 16, 0, Math.PI * 2, 0, Math.PI / 2),
       material,
     )
     dome.position.set(LED_COLUMN, 2.94, z)
-    add(dome)
+    add(dome, { parent: holder })
 
-    const glow = createGlowSprite(glowTexture, spec.color)
+    const glow = createGlowSprite(glowTexture, spec.glow)
     glow.position.set(LED_COLUMN, 3.42, z)
     glow.renderOrder = 2
-    circuit.add(glow)
+    holder.add(glow)
 
-    return { material, glow, spec }
+    return { material, glow, spec, damaged: false }
   })
 
   // Una sola luz compartida aporta el resplandor físico del LED activo sobre la
@@ -378,13 +423,12 @@ export function buildScene({ group, renderer, theme }) {
   const capA = P3('d', 8)
   const capB = P3('d', 9)
   const capCenter = capA.clone().add(capB).multiplyScalar(0.5)
-  const capGroup = new THREE.Group()
+  const capGroup = piece('capacitor')
   capGroup.position.set(capCenter.x, 0.6, capCenter.z)
-  circuit.add(capGroup)
 
   const capBody = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.9, 0.9, 2.3, 28),
-    standard('#20357a', { roughness: 0.32, metalness: 0.12 }),
+    new THREE.CylinderGeometry(0.9, 0.9, 2.3, 32),
+    standard('#20357a', { roughness: 0.28, metalness: 0.18 }),
   )
   capBody.position.y = 1.15
   capBody.castShadow = true
@@ -392,12 +436,20 @@ export function buildScene({ group, renderer, theme }) {
   capGroup.add(capBody)
 
   const capTop = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.86, 0.86, 0.07, 28),
-    standard('#b8bec9', { metalness: 0.75, roughness: 0.28 }),
+    new THREE.CylinderGeometry(0.86, 0.86, 0.07, 32),
+    standard('#c2c8d2', { metalness: 0.82, roughness: 0.24 }),
   )
   capTop.position.y = 2.31
   capTop.castShadow = true
   capGroup.add(capTop)
+
+  // Sector de seguridad pintado en la tapa, como en un electrolítico real.
+  const capSafe = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.84, 0.84, 0.012, 32, 1, false, 0, Math.PI),
+    standard('#30343c', { roughness: 0.6 }),
+  )
+  capSafe.position.y = 2.352
+  capGroup.add(capSafe)
 
   const capStripe = new THREE.Mesh(
     new THREE.BoxGeometry(0.25, 2.1, 0.05),
@@ -406,46 +458,210 @@ export function buildScene({ group, renderer, theme }) {
   capStripe.position.set(0, 1.15, 0.9)
   capGroup.add(capStripe)
 
-  ;[capA, capB].forEach((point) => segment(point, V3(point.x, 0.7, point.z), 0.06, metalMaterial))
+  ;[capA, capB].forEach((point) => segment(point, V3(point.x, 0.7, point.z), 0.06, metalMaterial, capGroup))
 
-  // Fuente de alimentación.
-  const supply = new THREE.Group()
-  supply.position.set(-16, 0.9, 42)
-  group.add(supply)
+  /* -------------------------- Fuente de laboratorio ---------------------- */
 
-  const supplyBody = new THREE.Mesh(
-    new RoundedBoxGeometry(8, 3, 5, 4, 0.22),
-    standard('#33383f', { roughness: 0.5, metalness: 0.2 }),
+  const supply = piece('supply')
+  supply.position.set(-16, -0.5, 42)
+
+  // Sombra de contacto propia bajo el chasis.
+  const supplyShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(18, 13),
+    new THREE.MeshBasicMaterial({
+      map: contactShadowTexture,
+      transparent: true,
+      opacity: theme === 'light' ? 0.4 : 0.72,
+      depthWrite: false,
+    }),
   )
+  supplyShadow.rotation.x = -Math.PI / 2
+  supplyShadow.position.set(0, 0.012, 0.2)
+  supply.add(supplyShadow)
+
+  const supplyChassis = standard('#2c323a', { roughness: 0.48, metalness: 0.35 })
+  const supplyBody = new THREE.Mesh(
+    new RoundedBoxGeometry(11, 4, 7.4, 5, 0.32),
+    supplyChassis,
+  )
+  supplyBody.position.y = 2
   supplyBody.castShadow = true
   supplyBody.receiveShadow = true
   supply.add(supplyBody)
 
+  // Bloque trasero que sostiene el panel inclinado.
+  const supplyRiser = new THREE.Mesh(
+    new RoundedBoxGeometry(10.6, 0.9, 6.9, 4, 0.22),
+    standard('#252a31', { roughness: 0.52, metalness: 0.3 }),
+  )
+  supplyRiser.position.y = 4.35
+  supplyRiser.castShadow = true
+  supplyRiser.receiveShadow = true
+  supply.add(supplyRiser)
+
+  // Asa trasera.
+  const supplyHandle = new THREE.Mesh(
+    new THREE.TorusGeometry(0.95, 0.1, 10, 28, Math.PI),
+    standard('#1d2127', { roughness: 0.42, metalness: 0.45 }),
+  )
+  supplyHandle.position.set(0, 4.32, -3.25)
+  supplyHandle.castShadow = true
+  supply.add(supplyHandle)
+
+  // Patas de goma.
+  ;[
+    [-4.4, -2.8],
+    [4.4, -2.8],
+    [-4.4, 2.8],
+    [4.4, 2.8],
+  ].forEach(([fx, fz]) => {
+    const foot = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.36, 0.14, 18),
+      standard('#14171b', { roughness: 0.9 }),
+    )
+    foot.position.set(fx, 0.06, fz)
+    supply.add(foot)
+  })
+
+  // Panel inclinado hacia el observador.
+  const panelGroup = new THREE.Group()
+  panelGroup.position.set(0, 4.72, 0.25)
+  panelGroup.rotation.x = -Math.PI / 2 + 0.16
+  supply.add(panelGroup)
+
+  const panelBacking = new THREE.Mesh(
+    new RoundedBoxGeometry(PANEL_W + 0.5, PANEL_H + 0.5, 0.16, 3, 0.06),
+    standard('#434b56', { roughness: 0.36, metalness: 0.55 }),
+  )
+  panelBacking.position.z = -0.1
+  panelBacking.castShadow = true
+  panelBacking.receiveShadow = true
+  panelGroup.add(panelBacking)
+
   const { texture: supplyTexture, draw: drawSupply } = createSupplyTexture()
   const supplyPlate = new THREE.Mesh(
-    new THREE.PlaneGeometry(6.4, 3.2),
-    new THREE.MeshStandardMaterial({ map: supplyTexture, roughness: 0.55, metalness: 0.1 }),
+    new THREE.PlaneGeometry(PANEL_W, PANEL_H),
+    new THREE.MeshStandardMaterial({
+      map: supplyTexture,
+      emissiveMap: supplyTexture,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.32,
+      roughness: 0.46,
+      metalness: 0.16,
+    }),
   )
-  supplyPlate.rotation.x = -Math.PI / 2
-  supplyPlate.position.set(0, 1.505, 0)
-  supply.add(supplyPlate)
+  supplyPlate.position.z = 0.02
+  panelGroup.add(supplyPlate)
 
-  const supplyLedMaterial = new THREE.MeshStandardMaterial({
+  // Perillas 3D sobre las escalas impresas.
+  const makeKnob = (local) => {
+    const knob = new THREE.Group()
+    knob.position.set(local.x, local.y, 0.16)
+    panelGroup.add(knob)
+
+    const skirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.3, 0.37, 0.3, 32),
+      standard('#1d2229', { roughness: 0.42, metalness: 0.4 }),
+    )
+    skirt.rotation.x = Math.PI / 2
+    skirt.castShadow = true
+    knob.add(skirt)
+
+    const cap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.21, 0.25, 0.36, 28),
+      standard('#3b434f', { roughness: 0.28, metalness: 0.7 }),
+    )
+    cap.rotation.x = Math.PI / 2
+    cap.position.z = 0.03
+    cap.castShadow = true
+    knob.add(cap)
+
+    const pointer = new THREE.Mesh(
+      new THREE.BoxGeometry(0.055, 0.25, 0.05),
+      standard('#f1f5fb', { roughness: 0.4, emissive: '#f1f5fb', emissiveIntensity: 0.15 }),
+    )
+    pointer.position.set(0, 0.16, 0.22)
+    knob.add(pointer)
+
+    return knob
+  }
+
+  const voltageKnob = makeKnob({ x: panelX(905), y: panelY(128) })
+  const currentKnob = makeKnob({ x: panelX(905), y: panelY(262) })
+
+  // Bornes de salida.
+  const makePost = (local, color) => {
+    const post = new THREE.Group()
+    post.position.set(local.x, local.y, 0.16)
+    panelGroup.add(post)
+
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.19, 0.24, 0.34, 22),
+      standard(color, { roughness: 0.42, metalness: 0.08 }),
+    )
+    base.rotation.x = Math.PI / 2
+    base.castShadow = true
+    post.add(base)
+
+    const nut = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.13, 0.13, 0.2, 18),
+      metalMaterial,
+    )
+    nut.rotation.x = Math.PI / 2
+    nut.position.z = 0.2
+    post.add(nut)
+
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 12), metalMaterial)
+    tip.position.z = 0.33
+    post.add(tip)
+  }
+
+  const redLocal = { x: panelX(126), y: panelY(340) }
+  const blackLocal = { x: panelX(224), y: panelY(340) }
+  makePost(redLocal, '#b93026')
+  makePost(blackLocal, '#181b20')
+
+  // Botón de salida (lleva la luz de encendido).
+  const buttonMaterial = new THREE.MeshStandardMaterial({
+    color: '#1a1f25',
+    emissive: '#63e6a4',
+    emissiveIntensity: 0.9,
+    roughness: 0.35,
+    metalness: 0.1,
+  })
+  const powerButton = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.25, 0.14, 24),
+    buttonMaterial,
+  )
+  powerButton.rotation.x = Math.PI / 2
+  powerButton.position.set(panelX(352), panelY(340), 0.2)
+  panelGroup.add(powerButton)
+
+  // Piloto de estado en el frontal del chasis.
+  const statusMaterial = new THREE.MeshStandardMaterial({
     color: '#63e6a4',
     emissive: '#63e6a4',
-    emissiveIntensity: 1.6,
+    emissiveIntensity: 1.8,
     roughness: 0.3,
   })
-  const supplyLed = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 10), supplyLedMaterial)
-  supplyLed.position.set(3.1, 1.6, 2.1)
-  supply.add(supplyLed)
-  const supplyGlow = createGlowSprite(glowTexture, '#63e6a4')
-  supplyGlow.position.set(3.1, 1.7, 2.1)
-  supplyGlow.scale.set(0.9, 0.9, 1)
-  supplyGlow.material.opacity = 0.5
-  supply.add(supplyGlow)
+  const statusLed = new THREE.Mesh(new THREE.SphereGeometry(0.14, 18, 12), statusMaterial)
+  statusLed.position.set(4.5, 3.3, 3.75)
+  supply.add(statusLed)
 
-  // Cableado del montaje, fiel a la disposición original.
+  const statusGlow = createGlowSprite(glowTexture, '#63e6a4')
+  statusGlow.position.set(4.5, 3.3, 4.0)
+  statusGlow.scale.set(1.25, 1.25, 1)
+  supply.add(statusGlow)
+
+  // Bornes en coordenadas de mundo para que los cables lleguen exactamente.
+  supply.updateMatrixWorld(true)
+  const postWorld = (local) =>
+    panelGroup.localToWorld(V3(local.x, local.y, 0.42))
+  const redPostWorld = postWorld(redLocal)
+  const blackPostWorld = postWorld(blackLocal)
+
+  /* -------------------------- Cableado del banco -------------------------- */
+
   const BROWN = '#6b3b24'
   const GREY = '#8c9096'
   const RED = '#d9342b'
@@ -485,22 +701,83 @@ export function buildScene({ group, renderer, theme }) {
     const start = P3(...from)
     const end = to.clone()
     const middle = start.clone().lerp(end, 0.5)
-    middle.y = 3.6
+    middle.y = Math.max(start.y, end.y) + 3.6
     const curve = new THREE.CatmullRomCurve3([
       start,
-      start.clone().setY(2.6),
+      start.clone().setY(start.y + 2.2),
       middle,
-      end.clone().setY(4.2),
+      end.clone().add(V3(0, 2.6, 0)),
       end,
     ])
     const tube = new THREE.Mesh(
-      new THREE.TubeGeometry(curve, 40, 0.25, 8),
+      new THREE.TubeGeometry(curve, 48, 0.25, 9),
       standard(color, { roughness: 0.5 }),
     )
     add(tube)
   }
-  cable(['lp', 60], V3(-14.5, 2.45, 41), RED)
-  cable(['ln', 60], V3(-17.5, 2.45, 41), '#111111')
+  cable(['lp', 60], redPostWorld, RED)
+  cable(['ln', 60], blackPostWorld, '#111111')
+
+  /* ------------------------------- Chispas -------------------------------- */
+
+  const SPARK_COUNT = 56
+  const sparkPositions = new Float32Array(SPARK_COUNT * 3)
+  const sparkState = new Float32Array(SPARK_COUNT * 4) // vx, vy, vz, vida
+  const sparkGeometry = new THREE.BufferGeometry()
+  sparkGeometry.setAttribute('position', new THREE.BufferAttribute(sparkPositions, 3))
+  const sparkMaterial = new THREE.PointsMaterial({
+    map: glowTexture,
+    color: 0xc4e8ff,
+    size: 1.05,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  })
+  const sparks = new THREE.Points(sparkGeometry, sparkMaterial)
+  sparks.position.set(0, 1.15, 28.4)
+  sparks.frustumCulled = false
+  sparks.visible = false
+  sparks.renderOrder = 3
+  circuit.add(sparks)
+
+  const updateSparks = (level, dt) => {
+    const active = level > 0.01
+    if (!active && !sparks.visible) return
+    sparks.visible = active
+    sparkMaterial.opacity = Math.min(1, level)
+    if (!active) return
+
+    const step = Math.min(dt, 0.04)
+    const budget = 0.5 + level * 1.4
+    for (let i = 0; i < SPARK_COUNT; i += 1) {
+      const offset = i * 3
+      const stateOffset = i * 4
+      sparkState[stateOffset + 3] -= step
+      if (sparkState[stateOffset + 3] <= 0) {
+        if (Math.random() > budget) {
+          sparkPositions[offset + 1] = -50
+          continue
+        }
+        const angle = Math.random() * Math.PI * 2
+        const speed = 1.6 + Math.random() * 4.2
+        sparkState[stateOffset] = Math.cos(angle) * speed * 0.8
+        sparkState[stateOffset + 1] = 1.2 + Math.random() * 4.4
+        sparkState[stateOffset + 2] = Math.sin(angle) * speed * 0.8
+        sparkState[stateOffset + 3] = 0.18 + Math.random() * 0.32
+        sparkPositions[offset] = (Math.random() - 0.5) * 0.5
+        sparkPositions[offset + 1] = Math.random() * 0.3
+        sparkPositions[offset + 2] = (Math.random() - 0.5) * 0.5
+      } else {
+        sparkState[stateOffset + 1] -= 9 * step
+        sparkPositions[offset] += sparkState[stateOffset] * step
+        sparkPositions[offset + 1] += sparkState[stateOffset + 1] * step
+        sparkPositions[offset + 2] += sparkState[stateOffset + 2] * step
+      }
+    }
+    sparkGeometry.attributes.position.needsUpdate = true
+  }
 
   /* ---------------------------- Actualización ---------------------------- */
 
@@ -518,10 +795,38 @@ export function buildScene({ group, renderer, theme }) {
     capGroup.scale.set(scaleXZ, factor, scaleXZ)
   }
 
-  const setLedBrightness = (index, brightness) => {
+  const setLedColors = (colors) => {
+    leds.forEach((led, index) => {
+      const spec = ledSpec(index, colors)
+      const color = new THREE.Color(spec.color)
+      led.spec = spec
+      led.material.emissive.set(color)
+      led.glow.material.color.set(spec.glow)
+      if (!led.damaged) led.material.color.copy(color).multiplyScalar(0.72)
+    })
+  }
+
+  const setLedDamaged = (index, damaged) => {
+    const led = leds[index]
+    if (!led || led.damaged === damaged) return
+    led.damaged = damaged
+    if (damaged) {
+      led.material.color.set('#231f1d')
+      led.material.emissiveIntensity = 0
+      led.material.opacity = 0.86
+      led.glow.material.opacity = 0
+    } else {
+      const color = new THREE.Color(led.spec.color)
+      led.material.color.copy(color).multiplyScalar(0.72)
+      led.material.opacity = 0.94
+    }
+  }
+
+  const setLedBrightness = (index, brightness, damaged = false) => {
     const led = leds[index]
     if (!led) return
-    const level = Math.max(0, Math.min(1, brightness))
+    setLedDamaged(index, damaged)
+    const level = damaged ? 0 : Math.max(0, Math.min(1, brightness))
     led.material.emissiveIntensity = level * 3.4
     led.glow.material.opacity = Math.min(1, level * 1.35)
     const scale = 0.65 + level * 6.4
@@ -539,14 +844,79 @@ export function buildScene({ group, renderer, theme }) {
 
     if (brightest > 0.01) {
       ledLight.position.set(LED_COLUMN, 3.5, LED_ROWS[brightestIndex] - 30.5)
-      ledLight.color.set(LED_SPECS[brightestIndex].color)
+      ledLight.color.set(leds[brightestIndex].spec.glow)
       ledLight.intensity = brightest * 5.2
     } else {
       ledLight.intensity = 0
     }
   }
 
-  const setSupplyVoltage = (voltage) => drawSupply(voltage)
+  const MODE_COLORS = {
+    CV: '#63e6a4',
+    CC: '#ffb45f',
+    FAULT: '#ff5b5b',
+    OFF: '#59616e',
+  }
+  let lastSupplyKey = ''
+  let voltageKnobValue = -1
+  let currentKnobValue = -1
+  let buttonOn = null
+  let statusMode = null
+
+  const knobAngle = (fraction) => (135 - fraction * 270) * (Math.PI / 180)
+  const clamp01 = (value) => Math.max(0, Math.min(1, value))
+
+  /**
+   * Refleja el estado eléctrico real en el panel: displays, perillas, piloto y
+   * botón. La textura solo se redibuja cuando cambia algún valor visible.
+   */
+  const setSupplyState = (state, dt = 0.016) => {
+    const {
+      mode = 'CV',
+      voltage = 5,
+      current = 0,
+      limit = 0.5,
+      setVoltage = 5,
+      powered = true,
+    } = state
+
+    const key = `${voltage.toFixed(2)}|${current.toFixed(3)}|${mode}|${limit.toFixed(2)}|${setVoltage.toFixed(2)}|${powered}`
+    if (key !== lastSupplyKey) {
+      lastSupplyKey = key
+      drawSupply(state)
+    }
+
+    const voltageTarget = knobAngle(clamp01(setVoltage / LIMITS.maxVoltage))
+    const currentTarget = knobAngle(
+      clamp01(
+        Math.log(Math.max(limit, LIMITS.minCurrentLimit) / LIMITS.minCurrentLimit) /
+          Math.log(LIMITS.maxCurrentLimit / LIMITS.minCurrentLimit),
+      ),
+    )
+    const lambda = 1 - Math.exp(-Math.max(dt, 0) * 14)
+    voltageKnobValue =
+      voltageKnobValue < -2 ? voltageTarget : voltageKnobValue + (voltageTarget - voltageKnobValue) * lambda
+    currentKnobValue =
+      currentKnobValue < -2 ? currentTarget : currentKnobValue + (currentTarget - currentKnobValue) * lambda
+    voltageKnob.rotation.z = voltageKnobValue
+    currentKnob.rotation.z = currentKnobValue
+
+    if (buttonOn !== powered) {
+      buttonOn = powered
+      buttonMaterial.emissive.set(powered ? '#63e6a4' : '#1b2027')
+      buttonMaterial.emissiveIntensity = powered ? 1.1 : 0
+    }
+
+    if (statusMode !== mode) {
+      statusMode = mode
+      const color = MODE_COLORS[mode] ?? MODE_COLORS.CV
+      statusMaterial.color.set(color)
+      statusMaterial.emissive.set(color)
+      statusMaterial.emissiveIntensity = mode === 'OFF' ? 0.15 : 1.8
+      statusGlow.material.color.set(color)
+      statusGlow.material.opacity = mode === 'OFF' ? 0.12 : 0.55
+    }
+  }
 
   const setTheme = (nextTheme) => {
     const nextWood = createWoodTexture(nextTheme)
@@ -555,6 +925,7 @@ export function buildScene({ group, renderer, theme }) {
     bench.material.needsUpdate = true
     matMaterial.color.set(nextTheme === 'light' ? '#b8b1a1' : '#242b28')
     contactShadow.material.opacity = nextTheme === 'light' ? 0.5 : 0.8
+    supplyShadow.material.opacity = nextTheme === 'light' ? 0.4 : 0.72
   }
 
   // Las sombras no cambian con la cámara: se renderizan una sola vez.
@@ -567,15 +938,35 @@ export function buildScene({ group, renderer, theme }) {
 
   const labels = [
     { position: V3(0, 4.1, -27), priority: 5, resolve: () => 'NE555' },
-    { position: V3(0, 3.5, -12.5), priority: 5, resolve: () => '74LS90 · ÷6' },
-    { position: V3(7.0, 2.5, -27.5), priority: 4, resolve: (params) => `R1 · ${formatEngineering(params.R1, 'Ω')}` },
-    { position: V3(-7.0, 2.8, -20.5), priority: 4, resolve: (params) => `R2 · ${formatEngineering(params.R2, 'Ω')}` },
-    { position: V3(-2.5, 4.3, -18.5), priority: 4, resolve: (params) => `C · ${formatEngineering(params.C, 'F')}` },
-    { position: V3(-16, 3.8, 42), priority: 5, resolve: (params) => `Fuente · ${formatFixed(params.V, 2)} V` },
+    {
+      position: V3(0, 3.6, CHIP.startRow - 30.5 + CHIP.pins / 4 - 0.5),
+      priority: 5,
+      resolve: () => `${CHIP.model} · ÷${CHIP.divisor}`,
+    },
+    {
+      position: V3(7.0, 2.5, -27.5),
+      priority: 4,
+      resolve: (params) => `R1 · ${formatEngineering(params.R1, 'Ω')}`,
+    },
+    {
+      position: V3(-7.0, 2.8, -20.5),
+      priority: 4,
+      resolve: (params) => `R2 · ${formatEngineering(params.R2, 'Ω')}`,
+    },
+    {
+      position: V3(-2.5, 4.3, -18.5),
+      priority: 4,
+      resolve: (params) => `C · ${formatEngineering(params.C, 'F')}`,
+    },
+    {
+      position: V3(-16, 6.2, 42),
+      priority: 5,
+      resolve: (params) => `Fuente · ${formatFixed(params.V, 2)} V`,
+    },
     ...LED_ROWS.map((row, index) => ({
       position: V3(LED_COLUMN, 4.3, row - 30.5),
       priority: 1,
-      resolve: () => LED_SPECS[index].name,
+      resolve: (_params, colors) => ledSpec(index, colors).name,
       tone: 'led',
     })),
   ]
@@ -586,7 +977,9 @@ export function buildScene({ group, renderer, theme }) {
     updateResistance,
     updateCapacitance,
     setLedBrightness,
-    setSupplyVoltage,
+    setLedColors,
+    setSupplyState,
+    setSparks: updateSparks,
     setTheme,
   }
 }
