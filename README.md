@@ -1,5 +1,7 @@
 # Simulador AutoFantastico React
 
+https://github.com/Lz-27/Simulador_AutoFantastico_React/issues/3#issue-7016217814
+
 Simulador 3D interactivo de un **NE555 astable** que alimenta un **CD4017BE en configuración ÷6** y seis LED. Incluye osciloscopio en vivo, telemetría, fuente de laboratorio CV/CC y perillas para experimentar con la constante RC.
 
 ## Ejecutar
