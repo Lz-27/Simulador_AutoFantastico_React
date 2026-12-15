@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AlertCenter } from './components/AlertCenter.jsx'
+import { ComponentSheet } from './components/ComponentSheet.jsx'
 import { InstrumentPanel } from './components/InstrumentPanel.jsx'
 import { Stage } from './components/Stage.jsx'
 import { StageDock } from './components/StageDock.jsx'
@@ -6,23 +8,34 @@ import { StageToolbar } from './components/StageToolbar.jsx'
 import { Icon } from './components/Icon.jsx'
 import { DEFAULT_PARAMS } from './constants/simulator.js'
 import { usePrefersReducedMotion } from './hooks/usePrefersReducedMotion.js'
+import { diagnose } from './lib/diagnostics.js'
 import { Simulation } from './lib/simulation.js'
 import { loadSettings, saveSettings } from './lib/storage.js'
 
 function App() {
   const [initialSettings] = useState(loadSettings)
   const [params, setParams] = useState(initialSettings.params)
+  const [ledColors, setLedColors] = useState(initialSettings.ledColors)
   const [theme, setTheme] = useState(initialSettings.theme)
   const [view, setView] = useState(initialSettings.view)
   const [labels, setLabels] = useState(initialSettings.labels)
   const [autoOrbit, setAutoOrbit] = useState(initialSettings.autoOrbit)
+  const [powered, setPowered] = useState(initialSettings.powered)
   const [paused, setPaused] = useState(false)
   const [cinema, setCinema] = useState(false)
+  const [shortTest, setShortTest] = useState(false)
+  const [inspect, setInspect] = useState(null)
+  const [alertRequest, setAlertRequest] = useState(null)
 
   const sceneRef = useRef(null)
-  const [simulation] = useState(() => new Simulation(initialSettings.params))
+  const [simulation] = useState(() => {
+    const instance = new Simulation(initialSettings.params, initialSettings.ledColors)
+    instance.setPower(initialSettings.powered)
+    return instance
+  })
   const [telemetry, setTelemetry] = useState(() => simulation.snapshot())
 
+  const report = useMemo(() => diagnose(telemetry), [telemetry])
   const reducedMotion = usePrefersReducedMotion()
 
   const handleParamChange = useCallback(
@@ -40,7 +53,10 @@ function App() {
   const handleReset = useCallback(() => {
     simulation.setParams(DEFAULT_PARAMS)
     simulation.reset()
+    simulation.setPower(true)
     setParams({ ...DEFAULT_PARAMS })
+    setPowered(true)
+    setShortTest(false)
     setPaused(false)
     setTelemetry(simulation.snapshot())
   }, [simulation])
@@ -48,6 +64,29 @@ function App() {
   const handleTogglePause = useCallback(() => {
     setPaused((value) => !value)
   }, [])
+
+  const handleTogglePower = useCallback(() => {
+    const next = !powered
+    simulation.setPower(next)
+    setPowered(next)
+    setTelemetry(simulation.snapshot())
+  }, [powered, simulation])
+
+  const handleToggleShort = useCallback(() => {
+    const next = !shortTest
+    simulation.setShortTest(next)
+    setShortTest(next)
+    setTelemetry(simulation.snapshot())
+  }, [shortTest, simulation])
+
+  const handleLedColors = useCallback(
+    (next) => {
+      simulation.setLedColors(next)
+      setLedColors(next)
+      setTelemetry(simulation.snapshot())
+    },
+    [simulation],
+  )
 
   const handleToggleTheme = useCallback(() => {
     setTheme((value) => (value === 'dark' ? 'light' : 'dark'))
@@ -69,6 +108,12 @@ function App() {
   const handleZoomOut = useCallback(() => sceneRef.current?.zoom(1.18), [])
   const handleRecenter = useCallback(() => sceneRef.current?.setView(view), [view])
 
+  const handleInspect = useCallback((target) => setInspect(target), [])
+  const handleCloseInspect = useCallback(() => setInspect(null), [])
+  const handleNavigate = useCallback((id) => setInspect({ id }), [])
+  const handleOpenAlert = useCallback((id) => setAlertRequest(id), [])
+  const handleAlertHandled = useCallback(() => setAlertRequest(null), [])
+
   useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = theme
@@ -79,10 +124,10 @@ function App() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      saveSettings({ params, view, labels, autoOrbit, theme })
+      saveSettings({ params, ledColors, view, labels, autoOrbit, powered, theme })
     }, 300)
     return () => clearTimeout(timer)
-  }, [params, view, labels, autoOrbit, theme])
+  }, [params, ledColors, view, labels, autoOrbit, powered, theme])
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -95,6 +140,9 @@ function App() {
         return
       }
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
+
+      // Con una ficha o un aviso abiertos, el teclado pertenece a la ventana.
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return
 
       const target = event.target
       if (
@@ -117,6 +165,8 @@ function App() {
       const key = event.key.toLowerCase()
       if (key === 'r') {
         handleReset()
+      } else if (key === 'p') {
+        handleTogglePower()
       } else if (key === 'l') {
         setLabels((value) => !value)
       } else if (key === 'f') {
@@ -138,7 +188,7 @@ function App() {
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [cinema, handleReset, view])
+  }, [cinema, handleReset, handleTogglePower, view])
 
   return (
     <div className={`app${cinema ? ' is-cinema' : ''}`} data-theme={theme}>
@@ -146,6 +196,7 @@ function App() {
         sceneRef={sceneRef}
         simulation={simulation}
         params={params}
+        ledColors={ledColors}
         paused={paused}
         theme={theme}
         view={view}
@@ -153,6 +204,7 @@ function App() {
         autoOrbit={autoOrbit}
         reducedMotion={reducedMotion}
         onTelemetry={setTelemetry}
+        onInspect={handleInspect}
       >
         <div className="stage__top">
           {cinema && (
@@ -177,7 +229,7 @@ function App() {
 
         <div className="stage__bottom">
           <p className="stage__hint">
-            Arrastra para orbitar · rueda para zoom · doble clic recentra
+            Arrastra para orbitar · rueda para zoom · doble clic en una pieza para inspeccionarla
           </p>
           <StageDock
             paused={paused}
@@ -194,10 +246,35 @@ function App() {
       <InstrumentPanel
         telemetry={telemetry}
         params={params}
+        ledColors={ledColors}
+        report={report}
         paused={paused}
         theme={theme}
         simulation={simulation}
+        powered={powered}
+        shortTest={shortTest}
         onParamChange={handleParamChange}
+        onLedColors={handleLedColors}
+        onTogglePower={handleTogglePower}
+        onToggleShort={handleToggleShort}
+        onReset={handleReset}
+        onOpenAlert={handleOpenAlert}
+        onInspect={() => setInspect({ id: 'counter' })}
+      />
+
+      <AlertCenter
+        report={report}
+        requestedId={alertRequest}
+        onRequestHandled={handleAlertHandled}
+        onReset={handleReset}
+      />
+
+      <ComponentSheet
+        target={inspect}
+        params={params}
+        telemetry={telemetry}
+        onClose={handleCloseInspect}
+        onNavigate={handleNavigate}
       />
     </div>
   )
