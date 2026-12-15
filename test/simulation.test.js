@@ -88,6 +88,16 @@ test('una RL demasiado baja quema el LED o abre la resistencia', () => {
   assert.equal(diagnose(snapshot).level, 'fault')
 })
 
+test('una resistencia abierta deja la rama del LED sin corriente', () => {
+  const simulation = new Simulation(DEFAULT_PARAMS)
+  simulation.failures.resistor = true
+  simulation.electrical = simulation.solve()
+  const snapshot = simulation.snapshot()
+  assert.equal(snapshot.currents.peak, 0)
+  assert.ok(snapshot.currents.led.every((current) => current === 0))
+  assert.equal(simulation.ledBrightness(0), 0)
+})
+
 test('el contador avanza una posición por periodo y se mantiene entre 0 y 5', () => {
   const simulation = new Simulation(DEFAULT_PARAMS)
   const period = simulation.period
@@ -107,6 +117,46 @@ test('cambiar el color de un LED actualiza su tensión directa y la corriente', 
   const blue = simulation.snapshot()
   close(blue.currents.peak, (5 - 3.2) / 330, 1e-6, 'corriente del LED azul')
   assert.ok(blue.currents.peak < red.currents.peak)
+})
+
+test('cada LED conserva su nombre de montaje y declara su color', () => {
+  const simulation = new Simulation(DEFAULT_PARAMS)
+  const { leds } = simulation.snapshot()
+  assert.deepEqual(
+    leds.map((led) => led.name),
+    ['L1', 'L2', 'L3', 'L4', 'L5', 'L6'],
+  )
+  assert.deepEqual(
+    leds.map((led) => led.colorId),
+    ['blue', 'blue', 'blue', 'red', 'red', 'red'],
+  )
+  assert.equal(new Set(leds.map((led) => led.name)).size, 6)
+})
+
+test('la telemetría de la fuente publica demanda y límite para los avisos', () => {
+  const simulation = new Simulation({ ...DEFAULT_PARAMS, V: 12, RL: 100, I: 0.03 })
+  const supply = simulation.supplyState()
+  assert.equal(supply.mode, 'CC')
+  assert.ok(Number.isFinite(supply.demanded))
+  close(supply.limit, 0.03, 1e-9, 'límite de corriente')
+  assert.ok(supply.demanded > supply.limit)
+  const report = diagnose(simulation.snapshot())
+  const message = report.alerts.find((entry) => entry.id === 'current-limit')?.message ?? ''
+  assert.ok(message.includes('30 mA'), `el aviso debe citar el límite: ${message}`)
+})
+
+test('cambiar el color de un LED dañado lo sustituye y limpia la avería', () => {
+  const simulation = new Simulation({ ...DEFAULT_PARAMS, RL: 5, I: 1.5 })
+  run(simulation, 1.2)
+  const damagedIndex = simulation.failures.leds.findIndex(Boolean)
+  assert.ok(damagedIndex >= 0, 'algún LED debe haberse quemado')
+
+  const current = simulation.snapshot().leds[damagedIndex].colorId
+  const replacement = current === 'red' ? 'blue' : 'red'
+  simulation.setLedColors(simulation.ledColors.map((color, index) => (
+    index === damagedIndex ? replacement : color
+  )))
+  assert.equal(simulation.failures.leds[damagedIndex], false)
 })
 
 test('el diagnóstico no genera avisos con los valores de fábrica', () => {

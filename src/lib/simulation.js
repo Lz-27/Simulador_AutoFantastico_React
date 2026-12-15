@@ -92,11 +92,14 @@ export class Simulation {
   solve() {
     const { V, I: limit, RL } = this.params
     const activeVf = this.vfs[this.count] ?? Math.min(...this.vfs)
+    // Una resistencia abierta o un LED quemado dejan la rama del LED sin camino.
+    const branchOpen = this.failures.resistor || Boolean(this.failures.leds[this.count])
     const demandAt = (voltage) => {
       if (!(voltage > 0)) return 0
       // El consumo propio del 555 aparece en cuanto la fuente entrega tensión útil.
       const quiescent = voltage >= 1 ? LIMITS.quiescentCurrent : LIMITS.quiescentCurrent * voltage
-      return quiescent + Math.max(0, (voltage - activeVf) / Math.max(RL, 0.01))
+      const branch = branchOpen ? 0 : Math.max(0, (voltage - activeVf) / Math.max(RL, 0.01))
+      return quiescent + branch
     }
 
     const wanted = demandAt(V)
@@ -126,8 +129,10 @@ export class Simulation {
       mode = 'CC'
     }
 
-    const ledCurrents = this.vfs.map((vf) =>
-      voltage > vf ? (voltage - vf) / Math.max(RL, 0.01) : 0,
+    const ledCurrents = this.vfs.map((vf, index) =>
+      this.failures.resistor || this.failures.leds[index] || voltage <= vf
+        ? 0
+        : (voltage - vf) / Math.max(RL, 0.01),
     )
     const activeCurrent = ledCurrents[this.count] ?? 0
     const peakCurrent = Math.max(0, ...ledCurrents)
@@ -162,6 +167,7 @@ export class Simulation {
       mode: electric.mode,
       voltage: electric.voltage,
       current: electric.current,
+      demanded: electric.demanded,
       limit: this.params.I,
       setVoltage: this.params.V,
       power: electric.power,

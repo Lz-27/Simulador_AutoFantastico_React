@@ -73,12 +73,12 @@ export const KNOBS = [
     label: 'Vcc',
     caption: 'Tensión',
     min: 0,
-    max: 15,
+    max: 18,
     scale: 'linear',
     unit: 'V',
     default: DEFAULT_PARAMS.V,
     fixed: 2,
-    hint: 'Tensión de salida de la fuente. Por debajo de 4,5 V el 555 deja de oscilar.',
+    hint: 'Tensión de salida de la fuente. Por debajo de 4,5 V el 555 deja de oscilar; por encima de 16 V los integrados se dañan.',
   },
   {
     key: 'I',
@@ -158,7 +158,8 @@ export const LED_PRESETS = [
 export function ledSpec(index, colors = DEFAULT_LED_COLORS) {
   const colorId = colors[index] ?? DEFAULT_LED_COLORS[index] ?? 'red'
   const entry = LED_PALETTE_BY_ID[colorId] ?? LED_PALETTE_BY_ID.red
-  return { name: LED_NAMES[index] ?? `L${index + 1}`, colorId: entry.id, ...entry }
+  // `...entry` primero: el nombre del montaje (L1–L6) manda sobre el del color.
+  return { ...entry, name: LED_NAMES[index] ?? `L${index + 1}`, colorId: entry.id }
 }
 
 /** Compatibilidad: seis LED con la paleta por defecto. */
@@ -189,7 +190,7 @@ export const LIMITS = {
   quiescentCurrent: 0.006,
   shortCircuitCurrent: 1.8,
   shortCircuitTime: 0.2,
-  maxVoltage: 15,
+  maxVoltage: 18,
   minVoltage: 0,
   minCurrentLimit: 0.02,
   maxCurrentLimit: 1.5,
