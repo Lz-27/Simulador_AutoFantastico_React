@@ -23,21 +23,8 @@
   <a href="https://nodejs.org/api/test.html"><img alt="15 pruebas con node:test" src="https://img.shields.io/badge/Tests-15%2F15-2EA043?style=for-the-badge&amp;logo=node.js&amp;logoColor=white&amp;labelColor=0D1117" /></a>
 </p>
 
-<p align="center">
-  <img alt="Estado: listo" src="https://img.shields.io/badge/Estado-Listo-2EA043?style=for-the-badge&amp;labelColor=0D1117" />
-  <img alt="Simulación a 60 fps" src="https://img.shields.io/badge/Simulaci%C3%B3n-60%20fps-FFB45F?style=for-the-badge&amp;labelColor=2A1C0A" />
-  <img alt="Fuente CV/CC" src="https://img.shields.io/badge/Fuente-CV%2FCC-22D3EE?style=for-the-badge&amp;labelColor=0B2630" />
-  <img alt="Accesibilidad: teclado y ARIA" src="https://img.shields.io/badge/Accesibilidad-teclado%20%2B%20ARIA-4F8DFF?style=for-the-badge&amp;labelColor=0D1B33" />
-  <img alt="Idioma: español" src="https://img.shields.io/badge/Idioma-Espa%C3%B1ol-FF4438?style=for-the-badge&amp;labelColor=2B0B0B" />
-  <img alt="Uso didáctico" src="https://img.shields.io/badge/Uso-did%C3%A1ctico-A78BFA?style=for-the-badge&amp;labelColor=1C1430" />
-</p>
 
-<p align="center">
-  <a href="https://github.com/Lz-27/Simulador_AutoFantastico_React/stargazers"><img alt="Estrellas en GitHub" src="https://img.shields.io/github/stars/Lz-27/Simulador_AutoFantastico_React?style=flat-square&amp;label=Stars&amp;labelColor=white&amp;color=2EA043&amp;logo=github&amp;logoColor=black" /></a>
-  <a href="https://github.com/Lz-27/Simulador_AutoFantastico_React/forks"><img alt="Forks en GitHub" src="https://img.shields.io/github/forks/Lz-27/Simulador_AutoFantastico_React?style=flat-square&amp;label=Forks&amp;labelColor=white&amp;color=2EA043&amp;logo=github&amp;logoColor=black" /></a>
-  <a href="https://github.com/Lz-27/Simulador_AutoFantastico_React/issues"><img alt="Issues abiertas" src="https://img.shields.io/github/issues/Lz-27/Simulador_AutoFantastico_React?style=flat-square&amp;label=Issues&amp;labelColor=white&amp;color=2EA043&amp;logo=github&amp;logoColor=black" /></a>
-  <a href="https://github.com/Lz-27/Simulador_AutoFantastico_React/pulls"><img alt="Pull requests abiertas" src="https://img.shields.io/github/issues-pr/Lz-27/Simulador_AutoFantastico_React?style=flat-square&amp;label=Pull%20requests&amp;labelColor=white&amp;color=2EA043&amp;logo=github&amp;logoColor=black" /></a>
-</p>
+
 
 [https://github.com/Lz-27/Simulador_AutoFantastico_React/issues/3#issue-7016217814
 ](https://github.com/user-attachments/assets/47f37161-5972-4f09-86b1-880173e022b3)
