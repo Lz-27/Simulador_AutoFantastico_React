@@ -10,6 +10,7 @@ import './styles/app.css'
 import './styles/panel.css'
 import './styles/knob.css'
 import './styles/scope.css'
+import './styles/lab.css'
 import App from './App.jsx'
 
 createRoot(document.getElementById('root')).render(
