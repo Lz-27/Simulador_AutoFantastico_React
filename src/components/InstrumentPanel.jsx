@@ -1,8 +1,10 @@
 import { ControlRack } from './ControlRack.jsx'
 import { Explainer } from './Explainer.jsx'
 import { Icon } from './Icon.jsx'
+import { LedPanel } from './LedPanel.jsx'
 import { Notices } from './Notices.jsx'
 import { Oscilloscope } from './Oscilloscope.jsx'
+import { PowerPanel } from './PowerPanel.jsx'
 import { SignalFlow } from './SignalFlow.jsx'
 import { StatusPill } from './StatusPill.jsx'
 import { Telemetry } from './Telemetry.jsx'
@@ -10,10 +12,20 @@ import { Telemetry } from './Telemetry.jsx'
 export function InstrumentPanel({
   telemetry,
   params,
+  ledColors,
+  report,
   paused,
   theme,
   simulation,
+  powered,
+  shortTest,
   onParamChange,
+  onLedColors,
+  onTogglePower,
+  onToggleShort,
+  onReset,
+  onOpenAlert,
+  onInspect,
 }) {
   return (
     <aside className="rail" aria-label="Instrumentos del banco">
@@ -24,25 +36,51 @@ export function InstrumentPanel({
           </span>
           <div className="brand__text">
             <h1>Pulso</h1>
-            <p>NE555 astable · ÷6 · 6 LED</p>
+            <p>NE555 + CD4017 · ÷6 · 6 LED</p>
           </div>
         </div>
-        <StatusPill paused={paused} />
+        <StatusPill paused={paused} level={report.level} />
       </header>
 
       <div className="rail__body">
         <SignalFlow telemetry={telemetry} paused={paused} />
         <Telemetry telemetry={telemetry} />
-        <ControlRack params={params} onParamChange={onParamChange} />
+        <PowerPanel
+          params={params}
+          telemetry={telemetry}
+          powered={powered}
+          shortTest={shortTest}
+          onParamChange={onParamChange}
+          onTogglePower={onTogglePower}
+          onToggleShort={onToggleShort}
+          onReset={onReset}
+        />
+        <ControlRack
+          params={params}
+          onParamChange={onParamChange}
+          group="circuit"
+          title="Circuito"
+          hint="R1, R2 y C fijan el ritmo · RL limita la corriente de los LED"
+        />
+        <ControlRack
+          params={params}
+          onParamChange={onParamChange}
+          group="sim"
+          title="Simulación"
+          meta="tiempo"
+          hint="Multiplica el tiempo del banco sin alterar la electricidad"
+        />
+        <LedPanel colors={ledColors} leds={telemetry.leds} onChange={onLedColors} />
         <Oscilloscope simulation={simulation} paused={paused} theme={theme} />
-        <Notices warnings={telemetry.warnings} />
-        <Explainer />
+        <Notices report={report} onOpen={onOpenAlert} />
+        <Explainer onInspect={onInspect} />
       </div>
 
       <footer className="rail__foot">
         <Icon name="keyboard" size={15} />
         <span>
-          <kbd>Espacio</kbd> pausa · <kbd>R</kbd> reinicia · <kbd>L</kbd> etiquetas · <kbd>F</kbd> solo 3D
+          <kbd>Espacio</kbd> pausa · <kbd>R</kbd> reinicia · <kbd>P</kbd> fuente ·{' '}
+          <kbd>F</kbd> solo 3D
         </span>
       </footer>
     </aside>
