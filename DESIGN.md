@@ -1,6 +1,6 @@
 ---
 name: Pulso
-description: Simulador 3D de un NE555 astable, un 74LS90 en ÷6 y seis LED, con osciloscopio y perillas en vivo.
+description: Simulador 3D de un NE555 astable, un CD4017 en ÷6 y seis LED, con fuente CV/CC, osciloscopio y perillas en vivo.
 colors:
   primary: "#ffb45f"
   primary-contrast: "#1a1106"
@@ -102,7 +102,7 @@ components:
 
 ## Overview
 
-Pulso es un instrumento de laboratorio, no una landing. La superficie es **Operate**: el visitante llega a entender y experimentar cómo la constante RC del 555 define la frecuencia y cómo el 74LS90 reparte los pulsos entre seis LED.
+Pulso es un instrumento de laboratorio, no una landing. La superficie es **Operate**: el visitante llega a entender y experimentar cómo la constante RC del 555 define la frecuencia y cómo el CD4017 reparte los pulsos entre seis LED. La fuente de laboratorio, sus displays y sus avisos forman parte del mismo lenguaje: datos en mono, cromo sobrio y color reservado para la señal.
 
 La escena 3D es la protagonista; el panel lateral es una consola de medición densa y silenciosa. El cromo flota sobre el escenario como una etiqueta de banco de pruebas: bordes finos, fondo casi opaco, tipografía mono para todo lo que sea dato.
 
@@ -113,7 +113,7 @@ Dos temas comparten la misma estructura: **noche de laboratorio** (por defecto) 
 - **Ámbar de acción** — `--accent` (token `primary`): botón principal, aguja de perilla, cifras decimales, foco. Nunca como fondo de áreas grandes.
 - **Superficies** — `bg` (marco), `stage` (escenario), `panel` (consola), `panel-raised` (tarjetas), `panel-inset` (bits y campos). Los bordes usan `line` y `line-strong`; el panel se separa del escenario con una sombra direccional, no con un borde grueso.
 - **Texto** — `text` para lecturas y títulos; `muted` para etiquetas; `faint` para metadatos y ayudas. Sobre fondos compuestos, subir a `muted` o `text` si el contraste baja de 4.5:1.
-- **Señales** — `cyan` Vc/QA, `blue` OUT/QB, `violet` QC, `green` estado correcto, `red` peligro, `yellow` advertencia. No se usan como decoración.
+- **Señales** — `cyan` Vc/Q0, `blue` OUT/Q1, `violet` Q2, `green` estado correcto, `red` peligro, `yellow` advertencia. No se usan como decoración.
 - **Tema claro** — mismas claves con valores cálidos: fondo `#e7e3da`, panel `#f5f2eb`, tinta `#1b2027`, ámbar profundo `#8f5300`. Los LED conservan sus colores físicos.
 
 ## Typography
