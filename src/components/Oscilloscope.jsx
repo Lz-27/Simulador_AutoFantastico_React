@@ -5,9 +5,9 @@ const TRACES = {
   dark: {
     vc: '#ffb45f',
     out: '#e8eef6',
-    qa: '#5fe0e6',
-    qb: '#6aa8ff',
-    qc: '#c08cff',
+    q0: '#5fe0e6',
+    q1: '#6aa8ff',
+    q2: '#c08cff',
     grid: 'rgba(232,238,246,.09)',
     gridStrong: 'rgba(232,238,246,.16)',
     text: '#93a0b4',
@@ -16,9 +16,9 @@ const TRACES = {
   light: {
     vc: '#a85a00',
     out: '#252b34',
-    qa: '#0a7f88',
-    qb: '#1e5fc4',
-    qc: '#7a3fb8',
+    q0: '#0a7f88',
+    q1: '#1e5fc4',
+    q2: '#7a3fb8',
     grid: 'rgba(30,34,40,.11)',
     gridStrong: 'rgba(30,34,40,.2)',
     text: '#5f6672',
@@ -28,9 +28,9 @@ const TRACES = {
 
 const CHANNELS = [
   { key: 'out', label: 'OUT' },
-  { key: 'qa', label: 'QA' },
-  { key: 'qb', label: 'QB' },
-  { key: 'qc', label: 'QC' },
+  { key: 'q0', label: 'Q0' },
+  { key: 'q1', label: 'Q1' },
+  { key: 'q2', label: 'Q2' },
 ]
 
 function drawScope(ctx, width, height, simulation, palette) {
@@ -59,7 +59,7 @@ function drawScope(ctx, width, height, simulation, palette) {
 
   const tauCharge = (simulation.params.R1 + simulation.params.R2) * simulation.params.C
   const tauDischarge = simulation.params.R2 * simulation.params.C
-  const supply = simulation.params.V
+  const supply = simulation.electrical.voltage
 
   ctx.setTransform(ctx.__dpr ?? 1, 0, 0, ctx.__dpr ?? 1, 0, 0)
   ctx.clearRect(0, 0, width, height)
@@ -113,10 +113,11 @@ function drawScope(ctx, width, height, simulation, palette) {
 
     voltage.push(analogBottom - (v / Math.max(supply, 1e-9)) * analogHeight)
     const count = (((simulation.count - (nowEdges - edgesAt(time))) % 6) + 6) % 6
-    digital[0].push(phase < highTime ? 1 : 0)
-    digital[1].push(count & 1)
-    digital[2].push((count >> 1) & 1)
-    digital[3].push((count >> 2) & 1)
+    const live = simulation.electrical.clocking ? 1 : 0
+    digital[0].push(phase < highTime ? live : 0)
+    digital[1].push(count === 0 ? live : 0)
+    digital[2].push(count === 1 ? live : 0)
+    digital[3].push(count === 2 ? live : 0)
   }
 
   // Traza analógica con brillo de fósforo.
@@ -138,7 +139,7 @@ function drawScope(ctx, width, height, simulation, palette) {
   ctx.shadowColor = 'transparent'
 
   // Canales digitales.
-  const colors = [palette.out, palette.qa, palette.qb, palette.qc]
+  const colors = [palette.out, palette.q0, palette.q1, palette.q2]
   CHANNELS.forEach((channel, lane) => {
     const laneTop = analogBottom + 10 + lane * laneHeight
     const yHigh = laneTop + 3
@@ -239,7 +240,7 @@ export function Oscilloscope({ simulation, paused, theme }) {
           ref={canvasRef}
           className="scope__canvas"
           role="img"
-          aria-label="Osciloscopio en vivo: tensión del capacitor y señales OUT, QA, QB y QC en una ventana de siete periodos"
+          aria-label="Osciloscopio en vivo: tensión del capacitor y salidas decodificadas OUT, Q0, Q1 y Q2 en una ventana de siete periodos"
         />
       </div>
       <div className="scope__foot">
