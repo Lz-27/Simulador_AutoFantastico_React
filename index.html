@@ -5,15 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta
       name="description"
-      content="Pulso: simulador 3D interactivo de un multivibrador astable NE555 con contador 74LS90 dividiendo entre seis y seis LED. Osciloscopio, telemetría y perillas en vivo."
+      content="Pulso: simulador 3D interactivo de un multivibrador astable NE555 con contador CD4017 dividiendo entre seis y seis LED. Fuente CV/CC, avisos, osciloscopio y perillas en vivo."
     />
     <meta name="theme-color" content="#080b10" />
     <meta name="color-scheme" content="dark light" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Pulso · Simulador 3D NE555 + 74LS90</title>
+    <title>Pulso · Simulador 3D NE555 + CD4017</title>
     <script>
       try {
-        var stored = JSON.parse(localStorage.getItem('pulso:v1') || 'null')
+        var stored = JSON.parse(
+          localStorage.getItem('pulso:v2') || localStorage.getItem('pulso:v1') || 'null'
+        )
         var theme =
           stored && (stored.theme === 'light' || stored.theme === 'dark')
             ? stored.theme
